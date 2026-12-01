@@ -55,6 +55,9 @@ DEFAULT_INCLUDE = frozenset(VALID_INCLUDE - {"durability"})
 MAX_LOOKBACK_DAYS = 365
 MAX_HORIZON_DAYS = 365
 ACTIVITY_LIMIT = 200
+# The activity fetch asks for this many per lookback day (floor ACTIVITY_LIMIT), so a
+# year's lookback is not cut to its newest 200 activities.
+ACTIVITIES_PER_LOOKBACK_DAY = 3
 DURABILITY_ACTIVITY_CAP = 6
 QUALITY_STREAM_ACTIVITY_CAP = 12
 MIN_DURABILITY_MOVING_S = 3600
@@ -122,7 +125,8 @@ async def get_athlete_state(
     ] = 180,
     include: Annotated[
         list[str] | str | None,
-        "Blocks to return. Default: all except durability. "
+        "Blocks to return in data. Default: all except durability. "
+        "analysis (coach_brief, gaps, flags) is the same whatever this says. "
         "fitness_form, power_profile, calendar, phase_context, athlete_constraints, "
         "compliance, readiness, durability.",
     ] = None,
@@ -167,51 +171,40 @@ async def get_athlete_state(
 
     resolved_athlete = athlete_id or config.intervals_icu_athlete_id
 
-    # power_profile needs wellness too: Intervals' Ride eFTP (for ftp_check) is on sportInfo.
-    need_wellness = bool(blocks & {"fitness_form", "readiness", "power_profile"})
-    need_events = bool(blocks & {"calendar", "phase_context", "compliance"})
-    need_activities = bool(blocks & {"athlete_constraints", "compliance", "durability"})
-    need_curves = "power_profile" in blocks
-    need_settings = bool(blocks & {"power_profile", "athlete_constraints"})
+    # `include` trims the returned `data` only. The analysis (coach brief, gaps,
+    # flags, ftp_check, data-quality checks) reads every source, so every call
+    # fetches them all; a narrower include must not yield a brief built on
+    # missing inputs. Durability's extra stream reads stay opt-in.
 
     try:
         async with ICUClient(config) as client:
             today, tz_name = await _athlete_today(client, resolved_athlete)
             oldest = (today - timedelta(days=lookback_days)).isoformat()
             newest = (today + timedelta(days=horizon_days)).isoformat()
+            activity_limit = max(ACTIVITY_LIMIT, lookback_days * ACTIVITIES_PER_LOOKBACK_DAY)
 
             async def _wellness() -> list[Wellness]:
-                if not need_wellness:
-                    return []
                 return await client.get_wellness(
                     athlete_id=athlete_id, oldest=oldest, newest=today.isoformat()
                 )
 
             async def _events() -> list[Event]:
-                if not need_events:
-                    return []
                 return await client.get_events(athlete_id=athlete_id, oldest=oldest, newest=newest)
 
             async def _activities() -> list[ActivitySummary]:
-                if not need_activities:
-                    return []
                 return await client.get_activities(
                     athlete_id=athlete_id,
                     oldest=oldest,
                     newest=today.isoformat(),
-                    limit=ACTIVITY_LIMIT,
+                    limit=activity_limit,
                 )
 
             async def _curves() -> CurveSet | None:
-                if not need_curves:
-                    return None
                 return await client.get_power_curves(
                     athlete_id=athlete_id, type="Ride", curves="42d,90d,365d"
                 )
 
             async def _settings() -> list[SportSettings]:
-                if not need_settings:
-                    return []
                 return await client.get_sport_settings(athlete_id=athlete_id)
 
             gathered = await asyncio.gather(
@@ -236,11 +229,20 @@ async def get_athlete_state(
                 settings_res, "sport_settings", fetch_errors, default=list[SportSettings]()
             )
             stream_issues = await _quality_stream_issues(client, activities, settings)
+            # A full page means older activities were cut off, possibly part of the
+            # oldest day returned, so the covered window starts the day after it.
+            activities_from = (
+                min(a.start_date_local.date() for a in activities) + timedelta(days=1)
+                if activities and len(activities) >= activity_limit
+                else None
+            )
             quality = data_quality_report(
                 activities=activities,
                 wellness=wellness,
                 settings=settings,
                 stream_issues=stream_issues,
+                today=today,
+                activities_from=activities_from,
             )
             excluded_activity_ids = set(quality["excluded_activity_ids"])
             model_activities = [
@@ -285,49 +287,48 @@ async def get_athlete_state(
 
             ftp_info = ftp_from_settings(settings) if settings else {}
             power: dict[str, dict[str, int]] = {}
+            if curve_set and curve_set.curves:
+                power = power_keys(curve_set.curves)
             if "power_profile" in blocks:
                 profile: dict[str, Any] = {}
-                if curve_set and curve_set.curves:
-                    power = power_keys(curve_set.curves)
-                    if power:
-                        profile["curves"] = power
+                if power:
+                    profile["curves"] = power
                 profile.update(ftp_info)
                 data["power_profile"] = profile
-                check = ftp_check(
-                    ftp=ftp_info.get("estimated_ftp"),
-                    power=power,
-                    eftp=latest_ride_eftp(wellness) if wellness else None,
-                )
-                if check:
-                    analysis["ftp_check"] = check
+            check = ftp_check(
+                ftp=ftp_info.get("estimated_ftp"),
+                power=power,
+                eftp=latest_ride_eftp(wellness) if wellness else None,
+            )
+            if check:
+                analysis["ftp_check"] = check
 
-            races: list[dict[str, Any]] = []
+            cal = calendar_block(events, today, horizon_days)
+            races: list[dict[str, Any]] = cal.get("goal_events") or []
+            phase = derive_phase_context(events, today)
             if "calendar" in blocks:
-                cal = calendar_block(events, today, horizon_days)
                 data["calendar"] = cal
-                races = cal.get("goal_events") or []
-
-            phase: dict[str, Any] = {}
             if "phase_context" in blocks:
-                phase = derive_phase_context(events, today)
                 data["phase_context"] = phase
                 if "calendar" in data:
                     data["calendar"]["phase_context"] = phase
 
-            constraints: dict[str, Any] = {}
+            constraints = observed_constraints(
+                model_activities,
+                lookback_days,
+                today=today,
+                activities_from=activities_from,
+            )
+            constraints.update(sport_constraints(settings))
             if "athlete_constraints" in blocks:
-                constraints = observed_constraints(model_activities, lookback_days)
-                constraints.update(sport_constraints(settings))
                 data["athlete_constraints"] = constraints
 
-            compliance: dict[str, Any] | None = None
+            compliance = compliance_block(events, model_activities, today, lookback_days)
             if "compliance" in blocks:
-                compliance = compliance_block(events, model_activities, today, lookback_days)
                 data["compliance"] = compliance
 
-            readiness: dict[str, Any] = {}
+            readiness = readiness_block(wellness, today)
             if "readiness" in blocks:
-                readiness = readiness_block(wellness, today)
                 data["readiness"] = readiness
 
             if "durability" in blocks:
@@ -339,17 +340,16 @@ async def get_athlete_state(
                         data["power_profile"] = {}
                     data["power_profile"]["durability"] = durability
 
-            if blocks & {"fitness_form", "calendar", "phase_context", "readiness"}:
-                analysis["coach_brief"] = build_coach_brief(
-                    today=today,
-                    events=events,
-                    activities=model_activities,
-                    phase_context=phase or (derive_phase_context(events, today) if events else {}),
-                    current_fitness=current_fitness(daily, today) if daily else {},
-                    tolerance=tsb_tolerance(daily) if daily else {},
-                    constraints=constraints,
-                    readiness_state=readiness.get("readiness_state") if readiness else None,
-                )
+            analysis["coach_brief"] = build_coach_brief(
+                today=today,
+                events=events,
+                activities=model_activities,
+                phase_context=phase,
+                current_fitness=current_fitness(daily, today) if daily else {},
+                tolerance=tsb_tolerance(daily) if daily else {},
+                constraints=constraints,
+                readiness_state=readiness.get("readiness_state"),
+            )
 
             flags = derived_flags(
                 ftp=ftp_info.get("estimated_ftp"),
@@ -360,39 +360,35 @@ async def get_athlete_state(
             if flags:
                 analysis["derived_flags"] = flags
 
-            subjective_empty = (
-                empty_subjective_days(wellness, today) if "readiness" in blocks else None
-            )
             analysis["gaps"] = (
                 gaps(
                     horizon_days=horizon_days,
-                    races=races if "calendar" in blocks else None,
-                    phase_source=phase.get("source") if "phase_context" in blocks else None,
-                    subjective_empty_days=subjective_empty,
-                    has_power=bool(power) if "power_profile" in blocks else None,
-                    readiness_state=readiness.get("readiness_state") if readiness else None,
+                    races=races,
+                    phase_source=phase.get("source"),
+                    subjective_empty_days=empty_subjective_days(wellness, today),
+                    has_power=bool(power),
+                    readiness_state=readiness.get("readiness_state"),
                     has_focus=bool(events and training_focus(events, today)),
                 )
                 + quality["gaps"]
             )
-            if "coach_brief" in analysis:
-                provenance = analysis["coach_brief"]["provenance"]
-                provenance["data_quality"] = {
-                    "rule_id": "activity_data_quality.v1",
-                    "activities_checked": quality["activities_checked"],
-                    "stream_activities_checked": quality["stream_activities_checked"],
-                    "excluded_activity_ids": quality["excluded_activity_ids"],
-                    "exclusion_policy": (
-                        "Activities named by data-quality gaps are excluded from coach models."
-                    ),
-                }
-                analysis["coach_brief"].update(
-                    today_flags(
-                        brief=analysis["coach_brief"],
-                        ftp_check=analysis.get("ftp_check"),
-                        gaps=analysis["gaps"],
-                    )
+            provenance = analysis["coach_brief"]["provenance"]
+            provenance["data_quality"] = {
+                "rule_id": "activity_data_quality.v1",
+                "activities_checked": quality["activities_checked"],
+                "stream_activities_checked": quality["stream_activities_checked"],
+                "excluded_activity_ids": quality["excluded_activity_ids"],
+                "exclusion_policy": (
+                    "Activities named by data-quality gaps are excluded from coach models."
+                ),
+            }
+            analysis["coach_brief"].update(
+                today_flags(
+                    brief=analysis["coach_brief"],
+                    ftp_check=analysis.get("ftp_check"),
+                    gaps=analysis["gaps"],
                 )
+            )
 
             metadata: dict[str, Any] = {
                 "include": sorted(blocks),

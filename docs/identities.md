@@ -196,11 +196,32 @@ service. They can also disconnect the app in Intervals.icu under Settings →
 Apps. Intervals.icu issues no refresh tokens; if it expires a token, Claude
 gets a 401 and the athlete reconnects.
 
-**Funnel path.** OAuth discovery documents (`/.well-known/...`) for a server
-mounted at `/intervals-icu` resolve at the host root. If another service owns
-the root of Funnel 443, check that Claude's Connect flow reaches this server
-before relying on it; serving this server at the Funnel root avoids the
-question.
+**Funnel path.** When this server is mounted at `/intervals-icu` and another
+service owns the root of Funnel 443, Claude cannot find the sign-in documents:
+they live at the host root, not under the path. The 401 points Claude to
+`/.well-known/oauth-protected-resource/intervals-icu/mcp`, and the issuer
+`<base URL>` is looked up at `/.well-known/oauth-authorization-server/intervals-icu`.
+Both return 404 from the root service. Route just those two paths to this
+server on the **host that runs it** (not the laptop you type on):
+
+```bash
+sudo tailscale funnel --bg --https=443 --set-path=/.well-known/oauth-protected-resource/intervals-icu http://127.0.0.1:8788/.well-known/oauth-protected-resource/intervals-icu
+sudo tailscale funnel --bg --https=443 --set-path=/.well-known/oauth-authorization-server/intervals-icu http://127.0.0.1:8788/.well-known/oauth-authorization-server
+```
+
+The second one maps to the server's root `/.well-known/oauth-authorization-server`
+because that is where it serves the document. Check both from outside:
+
+```bash
+curl -s https://<magicdns>/.well-known/oauth-protected-resource/intervals-icu/mcp
+curl -s https://<magicdns>/.well-known/oauth-authorization-server/intervals-icu
+```
+
+The first names `authorization_servers: ["<base URL>"]`; the second has
+`authorization_endpoint: "<base URL>/authorize"`. The root service keeps every
+other path. Remove a route with the same command and `off` in place of the
+target. Serving this server at the Funnel root, or on its own hostname,
+avoids the extra routes (backlog 8.11).
 
 ## Isolation between athletes
 

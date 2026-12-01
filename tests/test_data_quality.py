@@ -105,3 +105,46 @@ def test_stream_detector_finds_dropouts_and_implausible_spikes():
         "heart_rate_dropout",
         "heart_rate_spike",
     ]
+
+
+def test_daily_load_check_reads_fatigue_load_and_skips_today_and_truncated_days():
+    from datetime import date
+
+    strength = _activity(
+        "strength",
+        start_date_local="2026-11-30T17:40:00",
+        type="WeightTraining",
+        icu_training_load=35,
+        average_watts=None,
+    )
+    wellness = [
+        # Before the activity fetch's first fully covered day (list hit its limit).
+        Wellness.model_validate({"id": "2026-11-01", "ctlLoad": 80, "atlLoad": 80}),
+        # Fatigue-only sport: Intervals leaves ctlLoad at 0 and counts atlLoad.
+        Wellness.model_validate({"id": "2026-11-30", "ctlLoad": 0, "atlLoad": 35}),
+        # Today: planned workout already in the daily load.
+        Wellness.model_validate({"id": "2026-12-01", "ctlLoad": 48, "atlLoad": 48}),
+    ]
+
+    report = data_quality_report(
+        activities=[strength],
+        wellness=wellness,
+        settings=[],
+        today=date(2026, 12, 1),
+        activities_from=date(2026, 11, 2),
+    )
+
+    assert "fitness.daily_load" not in {gap["field"] for gap in report["gaps"]}
+    assert "strength" not in report["excluded_activity_ids"]
+
+    # A real gap inside the covered window is still reported.
+    wellness.append(Wellness.model_validate({"id": "2026-11-20", "ctlLoad": 60, "atlLoad": 60}))
+    report = data_quality_report(
+        activities=[strength],
+        wellness=wellness,
+        settings=[],
+        today=date(2026, 12, 1),
+        activities_from=date(2026, 11, 2),
+    )
+    message = {gap["field"]: gap for gap in report["gaps"]}["fitness.daily_load"]["message"]
+    assert "load but no activity on 2026-11-20." in message
