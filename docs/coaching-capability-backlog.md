@@ -759,11 +759,13 @@ entry, or decide it is a sensor-sanity limit that belongs in its own table.
 ### 8.11 Own hostname or domain for the coach server [next, S]
 
 Today the server sits at `https://<host>.<tailnet>.ts.net/intervals-icu`
-because another MCP owns the root of that Funnel hostname (its `/mcp` answers
-401 and root `/.well-known/oauth-*` returns 404). OAuth discovery documents for
-a server under a path resolve at the host root, so Claude's Connect flow may
-not find this server's. Check it with the owner's own Connect test first
-(5.1). Two ways to give the server a root of its own:
+because another MCP owns the root of that Funnel hostname. OAuth discovery
+documents for a server under a path resolve at the host root, which returned
+404 after #33 deployed. Worked around with two Funnel routes that send just
+those root paths to this server (`docs/identities.md`, "Funnel path"); the
+discovery chain then resolved from outside. Still to confirm: a full Connect
+from Claude (5.1). Two ways to give the server a root of its own and drop the
+extra routes:
 
 - **A second Tailscale node** on the same box (sidecar or a second `tailscaled`
   with its own state dir), e.g. `coach.<tailnet>.ts.net/mcp`. Needs Funnel
