@@ -8,7 +8,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from httpx import Response
 
-from intervals_icu_mcp.coaching.athlete_state import _durability_cache, get_athlete_state
+from intervals_icu_mcp.coaching.athlete_state import (
+    DEFAULT_INCLUDE,
+    _durability_cache,
+    get_athlete_state,
+)
 from intervals_icu_mcp.coaching.athlete_state_compute import (
     current_fitness,
     derive_phase_context,
@@ -438,6 +442,87 @@ class TestGetAthleteStateTool:
         assert check["estimate"] == 313
         assert check["estimate_source"] == "eftp"
         assert check["verdict"] == "keep"
+
+    @patch("intervals_icu_mcp.coaching.athlete_state.date")
+    async def test_restricted_include_keeps_default_analysis(
+        self, mock_date, mock_config, respx_mock
+    ):
+        """A narrow include trims data; the brief and gaps must match the default call."""
+        today = date(2026, 9, 16)
+        mock_date.today.return_value = today
+        wellness = []
+        activities = []
+        for i in range(60):
+            day = today - timedelta(days=59 - i)
+            load = 0 if day.weekday() == 0 or day == today else 70
+            wellness.append(
+                {
+                    "id": day.isoformat(),
+                    "ctl": 70.0 + i * 0.2,
+                    "atl": 75.0,
+                    "tsb": -5.0,
+                    "ctlLoad": load,
+                    "hrv": 50.0,
+                    "restingHR": 48,
+                    "sleepSecs": 7 * 3600,
+                }
+            )
+            if load:
+                activities.append(
+                    {
+                        "id": f"a{i}",
+                        "start_date_local": f"{day.isoformat()}T08:00:00",
+                        "name": "Ride",
+                        "type": "Ride",
+                        "moving_time": 5400,
+                        "icu_training_load": load,
+                    }
+                )
+        respx_mock.get("/athlete/i123456/wellness").mock(return_value=Response(200, json=wellness))
+        respx_mock.get("/athlete/i123456/events").mock(
+            return_value=Response(
+                200,
+                json=[
+                    {
+                        "id": 11,
+                        "start_date_local": today.isoformat(),
+                        "name": "Z2 Endurance 1h15",
+                        "category": "WORKOUT",
+                        "type": "Ride",
+                        "icu_training_load": 60,
+                    }
+                ],
+            )
+        )
+        respx_mock.get("/athlete/i123456/activities").mock(
+            return_value=Response(200, json=activities)
+        )
+        respx_mock.get("/athlete/i123456/power-curves").mock(
+            return_value=Response(
+                200, json={"list": [{"days": 42, "secs": [1200, 3600], "values": [300, 250]}]}
+            )
+        )
+        respx_mock.get("/athlete/i123456/sport-settings").mock(
+            return_value=Response(200, json=[{"id": 1, "types": ["Ride"], "ftp": 300}])
+        )
+
+        default = json.loads(await get_athlete_state(ctx=_ctx(mock_config)))
+        brief = default["analysis"]["coach_brief"]
+        assert brief["today"]["planned"], "fixture must plan a workout today"
+        assert brief["load"]["next_week_target"]
+        assert brief["provenance"]["data_quality"]["activities_checked"] == len(activities)
+        assert not any("mismatch" in g.get("message", "") for g in default["analysis"]["gaps"])
+
+        for include in (
+            ["fitness_form", "readiness"],
+            ["fitness_form"],
+            ["calendar"],
+            ["power_profile"],
+            ["athlete_constraints"],
+        ):
+            narrow = json.loads(await get_athlete_state(include=include, ctx=_ctx(mock_config)))
+            assert narrow["analysis"] == default["analysis"], include
+            assert set(narrow["data"]) & set(DEFAULT_INCLUDE) == set(include), include
 
 
 class TestAthleteTimezone:
