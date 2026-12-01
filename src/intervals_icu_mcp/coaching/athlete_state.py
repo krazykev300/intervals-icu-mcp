@@ -241,6 +241,14 @@ async def get_athlete_state(
                 wellness=wellness,
                 settings=settings,
                 stream_issues=stream_issues,
+                today=today,
+                # A full page means older activities were cut off, possibly part of
+                # the oldest day returned, so comparison starts the day after it.
+                activities_from=(
+                    min(a.start_date_local.date() for a in activities) + timedelta(days=1)
+                    if len(activities) >= ACTIVITY_LIMIT
+                    else None
+                ),
             )
             excluded_activity_ids = set(quality["excluded_activity_ids"])
             model_activities = [

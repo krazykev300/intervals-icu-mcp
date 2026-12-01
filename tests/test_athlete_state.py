@@ -467,3 +467,94 @@ class TestAthleteTimezone:
         assert payload["data"]["date"] == expected.isoformat()
         assert payload["data"]["weekday"] == expected.strftime("%A")
         assert payload["analysis"]["coach_brief"]["today"]["date"] == expected.isoformat()
+
+    async def test_evening_session_west_of_utc_stays_on_its_local_day(
+        self, mock_config, respx_mock, monkeypatch
+    ):
+        """17:40 in Los Angeles is 01:40 UTC the next day; load stays on the local day.
+
+        Mirrors a live report: a strength session (fatigue-only load, so ctlLoad 0 and
+        atlLoad 35) and today's planned ride already in today's ctlLoad. Neither is a
+        load/activity gap, and the session stays in the coach models.
+        """
+        from datetime import date
+
+        from intervals_icu_mcp.coaching import athlete_state
+
+        async def _today(_client, _athlete_id):
+            return date(2026, 12, 1), "America/Los_Angeles"
+
+        monkeypatch.setattr(athlete_state, "_athlete_today", _today)
+        respx_mock.get("/athlete/i123456/wellness").mock(
+            return_value=Response(
+                200,
+                json=[
+                    {"id": "2026-11-29", "ctl": 68.0, "atl": 74.5, "ctlLoad": 191, "atlLoad": 191},
+                    {"id": "2026-11-30", "ctl": 66.4, "atl": 69.2, "ctlLoad": 0, "atlLoad": 35},
+                    {"id": "2026-12-01", "ctl": 65.9, "atl": 66.4, "ctlLoad": 48, "atlLoad": 48},
+                ],
+            )
+        )
+        respx_mock.get("/athlete/i123456/events").mock(
+            return_value=Response(
+                200,
+                json=[
+                    {
+                        "id": 9,
+                        "start_date_local": "2026-11-30T00:00:00",
+                        "category": "WORKOUT",
+                        "type": "WeightTraining",
+                        "name": "Strength",
+                        "icu_training_load": 35,
+                    }
+                ],
+            )
+        )
+        respx_mock.get("/athlete/i123456/activities").mock(
+            return_value=Response(
+                200,
+                json=[
+                    {
+                        "id": "i2",
+                        "start_date_local": "2026-11-30T17:40:16",
+                        "start_date": "2026-12-01T01:40:16Z",
+                        "type": "WeightTraining",
+                        "moving_time": 2721,
+                        "icu_training_load": 35,
+                        "average_heartrate": 92,
+                    },
+                    {
+                        "id": "i1",
+                        "start_date_local": "2026-11-29T13:31:01",
+                        "start_date": "2026-11-29T21:31:01Z",
+                        "type": "Ride",
+                        "distance": 62869,
+                        "moving_time": 9158,
+                        "icu_training_load": 191,
+                        "average_watts": 212,
+                        "average_heartrate": 145,
+                    },
+                ],
+            )
+        )
+        respx_mock.get("/athlete/i123456/sport-settings").mock(
+            return_value=Response(
+                200, json=[{"id": 1, "types": ["Ride", "WeightTraining"], "ftp": 300, "lthr": 165}]
+            )
+        )
+
+        payload = json.loads(
+            await get_athlete_state(
+                include=["fitness_form", "compliance", "athlete_constraints"],
+                lookback_days=7,
+                ctx=_ctx(mock_config),
+            )
+        )
+
+        gaps = {gap["field"]: gap for gap in payload["analysis"]["gaps"]}
+        assert "fitness.daily_load" not in gaps
+        quality = payload["analysis"]["coach_brief"]["provenance"]["data_quality"]
+        assert "i2" not in quality["excluded_activity_ids"]
+        weeks = {w["week_start"]: w for w in payload["data"]["compliance"]["weekly"]}
+        assert weeks["2026-11-30"]["actual_load"] == 35.0
+        assert weeks["2026-11-30"]["sessions_completed"] == 1
