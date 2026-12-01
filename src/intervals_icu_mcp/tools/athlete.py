@@ -1,18 +1,84 @@
 """Athlete profile and fitness tools for Intervals.icu MCP server."""
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Annotated, Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastmcp import Context
+from pydantic import ValidationError
 
 from ..auth import ICUConfig
 from ..client import ICUAPIError, ICUClient
-from ..models import Wellness
+from ..models import Athlete, Wellness
 from ..response_builder import ResponseBuilder
 from ..sport_settings_format import format_sport_settings_entry
 
 MAX_FITNESS_CHART_DAYS = 365
 _FITNESS_CHART_FIELDS = ["id", "ctl", "atl", "rampRate", "ctlLoad", "atlLoad"]
+# The athlete record carries no CTL/ATL/TSB; the profile reads the latest
+# wellness day with fitness in this window instead.
+PROFILE_FITNESS_LOOKBACK_DAYS = 14
+_PROFILE_FITNESS_FIELDS = ["id", "ctl", "atl", "rampRate"]
+FITNESS_UNAVAILABLE_NOTE = (
+    "No CTL/ATL in this athlete's wellness for the last "
+    f"{PROFILE_FITNESS_LOOKBACK_DAYS} days. Call icu_get_fitness_chart or "
+    "icu_get_athlete_state for the fitness series."
+)
+
+
+def _athlete_today(athlete: Athlete) -> date:
+    """Today in the athlete's own timezone; server date if it is missing or unknown."""
+    if athlete.timezone:
+        try:
+            return datetime.now(ZoneInfo(athlete.timezone)).date()
+        except (ZoneInfoNotFoundError, ValueError):
+            pass
+    return date.today()
+
+
+async def current_fitness(
+    client: ICUClient, athlete: Athlete, athlete_id: str | None = None
+) -> dict[str, Any]:
+    """Latest CTL/ATL/TSB/ramp rate for the athlete, with the date they are for.
+
+    `GET /athlete/{id}` does not carry these, so they come from the newest
+    wellness record on or before the athlete's today. Returns {} when there is
+    none, or when the wellness read fails.
+    """
+    on_record = (athlete.ctl, athlete.atl, athlete.tsb, athlete.ramp_rate)
+    if any(value is not None for value in on_record):
+        fitness: dict[str, Any] = {}
+        for key, value in (
+            ("ctl", athlete.ctl),
+            ("atl", athlete.atl),
+            ("tsb", athlete.tsb),
+            ("ramp_rate", athlete.ramp_rate),
+        ):
+            if value is not None:
+                fitness[key] = round(value, 1)
+        return fitness
+
+    today = _athlete_today(athlete)
+    try:
+        records = await client.get_wellness(
+            athlete_id=athlete_id,
+            oldest=(today - timedelta(days=PROFILE_FITNESS_LOOKBACK_DAYS)).isoformat(),
+            newest=today.isoformat(),
+            fields=_PROFILE_FITNESS_FIELDS,
+        )
+    except (ICUAPIError, ValidationError):
+        # Fitness enriches the profile; a failed wellness read must not sink it.
+        return {}
+
+    points = [p for r in records if (p := _fitness_metrics_point(r, today)) is not None]
+    points = [p for p in points if not p["is_projected"]]
+    if not points:
+        return {}
+    latest = max(points, key=lambda p: p["date"])
+    fitness = {k: latest[k] for k in ("ctl", "atl", "tsb", "ramp_rate") if k in latest}
+    fitness["as_of"] = latest["date"]
+    fitness["source"] = "wellness"
+    return fitness
 
 
 def _fitness_metrics_point(record: Wellness, today: date) -> dict[str, Any] | None:
@@ -176,8 +242,9 @@ async def get_athlete_profile(
 ) -> str:
     """Get an athlete's profile — sport settings (outdoor/indoor FTP, FTHR, pace) and current CTL/ATL/TSB.
 
-    Defaults to the authenticated athlete; coaches can pass athlete_id to read
-    one of their managed athletes instead.
+    Fitness comes from the latest wellness day (`fitness.as_of`), not the
+    athlete record. Defaults to the authenticated athlete; coaches can pass
+    athlete_id to read one of their managed athletes instead.
     """
     assert ctx is not None
     config: ICUConfig = await ctx.get_state("config")
@@ -201,16 +268,10 @@ async def get_athlete_profile(
             if athlete.weight:
                 profile["weight_kg"] = athlete.weight
 
-            # Fitness metrics
-            fitness: dict[str, Any] = {}
-            if athlete.ctl is not None:
-                fitness["ctl"] = round(athlete.ctl, 1)
-            if athlete.atl is not None:
-                fitness["atl"] = round(athlete.atl, 1)
-            if athlete.tsb is not None:
-                fitness["tsb"] = round(athlete.tsb, 1)
-            if athlete.ramp_rate is not None:
-                fitness["ramp_rate"] = round(athlete.ramp_rate, 1)
+            # Fitness metrics: the athlete record has none, so read wellness.
+            fitness = await current_fitness(client, athlete, athlete_id)
+            tsb: float | None = fitness.get("tsb")
+            ramp_rate: float | None = fitness.get("ramp_rate")
 
             # Sport settings
             sports: list[dict[str, Any]] = []
@@ -227,38 +288,38 @@ async def get_athlete_profile(
 
             # Analysis
             analysis: dict[str, Any] = {}
-            if athlete.tsb is not None:
-                if athlete.tsb > 20:
+            if tsb is not None:
+                if tsb > 20:
                     analysis["form_status"] = "very_fresh"
                     analysis["form_description"] = "Very fresh - good for racing"
-                elif athlete.tsb > 5:
+                elif tsb > 5:
                     analysis["form_status"] = "recovered"
                     analysis["form_description"] = "Recovered and ready for hard training"
-                elif athlete.tsb > -10:
+                elif tsb > -10:
                     analysis["form_status"] = "optimal"
                     analysis["form_description"] = "Optimal zone - productive training possible"
-                elif athlete.tsb > -30:
+                elif tsb > -30:
                     analysis["form_status"] = "fatigued"
                     analysis["form_description"] = "Accumulating fatigue - recovery may be needed"
                 else:
                     analysis["form_status"] = "very_fatigued"
                     analysis["form_description"] = "High fatigue - prioritize recovery"
 
-            if athlete.ramp_rate is not None:
-                if athlete.ramp_rate > 8:
+            if ramp_rate is not None:
+                if ramp_rate > 8:
                     analysis["ramp_rate_status"] = "high_risk"
                     analysis["ramp_rate_warning"] = (
                         "Fitness increasing too fast - reduce training load"
                     )
-                elif athlete.ramp_rate > 5:
+                elif ramp_rate > 5:
                     analysis["ramp_rate_status"] = "caution"
                     analysis["ramp_rate_warning"] = (
                         "Fitness increasing rapidly - monitor fatigue closely"
                     )
-                elif athlete.ramp_rate > 0:
+                elif ramp_rate > 0:
                     analysis["ramp_rate_status"] = "good"
                     analysis["ramp_rate_description"] = "Sustainable fitness gain"
-                elif athlete.ramp_rate > -5:
+                elif ramp_rate > -5:
                     analysis["ramp_rate_status"] = "declining"
                     analysis["ramp_rate_description"] = (
                         "Fitness slightly declining (taper/recovery)"
@@ -267,9 +328,14 @@ async def get_athlete_profile(
                     analysis["ramp_rate_status"] = "declining_significantly"
                     analysis["ramp_rate_description"] = "Fitness declining significantly"
 
+            metadata: dict[str, Any] | None = None
+            if not fitness:
+                metadata = {"fitness_note": FITNESS_UNAVAILABLE_NOTE}
+
             return ResponseBuilder.build_response(
                 data,
                 analysis=analysis if analysis else None,
+                metadata=metadata,
                 query_type="athlete_profile",
             )
 
