@@ -558,3 +558,63 @@ class TestAthleteTimezone:
         weeks = {w["week_start"]: w for w in payload["data"]["compliance"]["weekly"]}
         assert weeks["2026-11-30"]["actual_load"] == 35.0
         assert weeks["2026-11-30"]["sessions_completed"] == 1
+
+
+class TestActivityWindow:
+    def test_weekly_constraints_count_only_complete_weeks_in_the_window(self):
+        from intervals_icu_mcp.coaching.athlete_state_compute import observed_constraints
+        from intervals_icu_mcp.models import ActivitySummary
+
+        def ride(day: str, hours: float, load: float) -> ActivitySummary:
+            return ActivitySummary.model_validate(
+                {
+                    "id": day,
+                    "start_date_local": f"{day}T08:00:00",
+                    "type": "Ride",
+                    "moving_time": int(hours * 3600),
+                    "icu_training_load": load,
+                }
+            )
+
+        # Today Tue 2026-12-01, lookback 21 days: window starts Tue 2026-11-10.
+        activities = [
+            ride("2026-11-11", 0.5, 30),  # partial first week (Mon 11-09 < window start)
+            ride("2026-11-16", 8.0, 400),  # complete week
+            ride("2026-11-23", 10.0, 500),  # complete week
+            ride("2026-11-30", 1.0, 60),  # current, unfinished week
+        ]
+        result = observed_constraints(activities, 21, today=date(2026, 12, 1))
+        assert result["typical_weekly_hours"] == {"min": 8.0, "max": 10.0, "median": 9.0}
+        assert result["max_single_day_load_observed"] == 500.0
+        assert "activities_from" not in result
+
+        # A truncated fetch narrows the window to the days it covered.
+        result = observed_constraints(
+            activities, 21, today=date(2026, 12, 1), activities_from=date(2026, 11, 20)
+        )
+        assert result["typical_weekly_hours"] == {"min": 10.0, "max": 10.0, "median": 10.0}
+        assert result["activities_from"] == "2026-11-20"
+
+    async def test_activity_fetch_scales_with_lookback(self, mock_config, respx_mock, monkeypatch):
+        from intervals_icu_mcp.coaching import athlete_state
+
+        async def _today(_client, _athlete_id):
+            return date(2026, 12, 1), "America/Los_Angeles"
+
+        monkeypatch.setattr(athlete_state, "_athlete_today", _today)
+        route = respx_mock.get("/athlete/i123456/activities").mock(
+            return_value=Response(200, json=[])
+        )
+        respx_mock.get("/athlete/i123456/sport-settings").mock(return_value=Response(200, json=[]))
+
+        await get_athlete_state(
+            include=["athlete_constraints"], lookback_days=365, ctx=_ctx(mock_config)
+        )
+        assert route.calls.last.request.url.params["limit"] == str(
+            365 * athlete_state.ACTIVITIES_PER_LOOKBACK_DAY
+        )
+
+        await get_athlete_state(
+            include=["athlete_constraints"], lookback_days=30, ctx=_ctx(mock_config)
+        )
+        assert route.calls.last.request.url.params["limit"] == str(athlete_state.ACTIVITY_LIMIT)
