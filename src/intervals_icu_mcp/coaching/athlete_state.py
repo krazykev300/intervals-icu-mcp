@@ -55,6 +55,9 @@ DEFAULT_INCLUDE = frozenset(VALID_INCLUDE - {"durability"})
 MAX_LOOKBACK_DAYS = 365
 MAX_HORIZON_DAYS = 365
 ACTIVITY_LIMIT = 200
+# The activity fetch asks for this many per lookback day (floor ACTIVITY_LIMIT), so a
+# year's lookback is not cut to its newest 200 activities.
+ACTIVITIES_PER_LOOKBACK_DAY = 3
 DURABILITY_ACTIVITY_CAP = 6
 QUALITY_STREAM_ACTIVITY_CAP = 12
 MIN_DURABILITY_MOVING_S = 3600
@@ -178,6 +181,7 @@ async def get_athlete_state(
             today, tz_name = await _athlete_today(client, resolved_athlete)
             oldest = (today - timedelta(days=lookback_days)).isoformat()
             newest = (today + timedelta(days=horizon_days)).isoformat()
+            activity_limit = max(ACTIVITY_LIMIT, lookback_days * ACTIVITIES_PER_LOOKBACK_DAY)
 
             async def _wellness() -> list[Wellness]:
                 return await client.get_wellness(
@@ -192,7 +196,7 @@ async def get_athlete_state(
                     athlete_id=athlete_id,
                     oldest=oldest,
                     newest=today.isoformat(),
-                    limit=ACTIVITY_LIMIT,
+                    limit=activity_limit,
                 )
 
             async def _curves() -> CurveSet | None:
@@ -225,11 +229,20 @@ async def get_athlete_state(
                 settings_res, "sport_settings", fetch_errors, default=list[SportSettings]()
             )
             stream_issues = await _quality_stream_issues(client, activities, settings)
+            # A full page means older activities were cut off, possibly part of the
+            # oldest day returned, so the covered window starts the day after it.
+            activities_from = (
+                min(a.start_date_local.date() for a in activities) + timedelta(days=1)
+                if activities and len(activities) >= activity_limit
+                else None
+            )
             quality = data_quality_report(
                 activities=activities,
                 wellness=wellness,
                 settings=settings,
                 stream_issues=stream_issues,
+                today=today,
+                activities_from=activities_from,
             )
             excluded_activity_ids = set(quality["excluded_activity_ids"])
             model_activities = [
@@ -300,7 +313,12 @@ async def get_athlete_state(
                 if "calendar" in data:
                     data["calendar"]["phase_context"] = phase
 
-            constraints = observed_constraints(model_activities, lookback_days)
+            constraints = observed_constraints(
+                model_activities,
+                lookback_days,
+                today=today,
+                activities_from=activities_from,
+            )
             constraints.update(sport_constraints(settings))
             if "athlete_constraints" in blocks:
                 data["athlete_constraints"] = constraints

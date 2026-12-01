@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from datetime import date
 from typing import Any, cast
 
 from ..models import ActivityStream, ActivitySummary, SportSettings, Wellness
@@ -73,8 +74,16 @@ def data_quality_report(
     wellness: list[Wellness],
     settings: list[SportSettings],
     stream_issues: dict[str, list[str]] | None = None,
+    today: date | None = None,
+    activities_from: date | None = None,
 ) -> dict[str, Any]:
-    """Return existing-gap-shaped findings plus activities excluded from models."""
+    """Return existing-gap-shaped findings plus activities excluded from models.
+
+    ``today`` is the athlete's local date: its daily load may hold planned workouts
+    not yet done, so it is not checked for load without an activity. ``activities_from``
+    is the first local day the activity list fully covers (set when the fetch hit its
+    limit); earlier wellness days are not compared.
+    """
     stream_issues = stream_issues or {}
     excluded: set[str] = set()
     findings: list[dict[str, str]] = []
@@ -160,7 +169,9 @@ def data_quality_report(
             )
         )
 
-    load_findings, load_exclusions = _daily_load_mismatches(activities, wellness)
+    load_findings, load_exclusions = _daily_load_mismatches(
+        activities, wellness, today=today, activities_from=activities_from
+    )
     if load_findings:
         findings.append(load_findings)
         excluded.update(load_exclusions)
@@ -296,20 +307,40 @@ def _sports_missing_thresholds(
 
 
 def _daily_load_mismatches(
-    activities: list[ActivitySummary], wellness: list[Wellness]
+    activities: list[ActivitySummary],
+    wellness: list[Wellness],
+    *,
+    today: date | None = None,
+    activities_from: date | None = None,
 ) -> tuple[dict[str, str] | None, list[str]]:
-    load_rows = {
-        record.id: float(record.ctl_load) for record in wellness if record.ctl_load is not None
-    }
+    # A day's load is what Intervals counts toward fitness or fatigue. Sports set to
+    # count toward fatigue only (strength, by default) leave ctlLoad at 0 and put
+    # their load in atlLoad, so either field shows the activity was counted.
+    load_rows: dict[str, float] = {}
+    for record in wellness:
+        loads = [float(v) for v in (record.ctl_load, record.atl_load) if v is not None]
+        if loads:
+            load_rows[record.id] = max(loads)
     if not load_rows:
         return None, []
 
+    # Days are the athlete's local calendar days: Intervals keys wellness rows by local
+    # date, and start_date_local is the activity's local start (never the UTC start).
     by_day: dict[str, list[ActivitySummary]] = defaultdict(list)
     for activity in activities:
         by_day[activity.start_date_local.date().isoformat()].append(activity)
 
+    def _comparable(day: str) -> bool:
+        # Today's row includes planned workouts when "include planned workouts in
+        # fitness" is on; days before a truncated activity fetch have no activities.
+        if today is not None and day >= today.isoformat():
+            return False
+        return activities_from is None or day >= activities_from.isoformat()
+
     load_without_activity = sorted(
-        day for day, load in load_rows.items() if load > 0 and not by_day.get(day)
+        day
+        for day, load in load_rows.items()
+        if load > 0 and not by_day.get(day) and _comparable(day)
     )
     activity_without_load = sorted(
         day

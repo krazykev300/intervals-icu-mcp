@@ -510,28 +510,56 @@ def sport_constraints(settings: list[SportSettings]) -> dict[str, Any]:
     return result
 
 
-def observed_constraints(activities: list[ActivitySummary], lookback_days: int) -> dict[str, Any]:
-    """Weekly hours/load and max day load from completed activities."""
+def observed_constraints(
+    activities: list[ActivitySummary],
+    lookback_days: int,
+    *,
+    today: date | None = None,
+    activities_from: date | None = None,
+) -> dict[str, Any]:
+    """Weekly hours/load and max day load from completed activities.
+
+    With ``today``, weekly figures count only complete Monday-Sunday weeks inside the
+    window, so the partial first week and the current week do not drag the minimum
+    down. ``activities_from`` narrows the window to the days a truncated activity
+    fetch fully covers.
+    """
     if not activities:
         return {}
+    window_start: date | None = None
+    if today is not None:
+        window_start = today - timedelta(days=lookback_days)
+    if activities_from is not None and (window_start is None or activities_from > window_start):
+        window_start = activities_from
+    current_week = _iso_week_start(today) if today is not None else None
     by_week_hours: dict[tuple[int, int], float] = defaultdict(float)
     by_week_load: dict[tuple[int, int], float] = defaultdict(float)
     by_day_load: dict[date, float] = defaultdict(float)
     sport_counts: dict[str, int] = defaultdict(int)
     for activity in activities:
         day = parse_iso_date(activity.start_date_local)
+        if window_start is not None and day < window_start:
+            continue
+        load = float(activity.icu_training_load or 0)
+        by_day_load[day] += load
+        if activity.type:
+            sport_counts[activity.type] += 1
+        week_start = _iso_week_start(day)
+        if today is not None and (
+            week_start == current_week or (window_start is not None and week_start < window_start)
+        ):
+            continue
         iso = day.isocalendar()
         key = (iso.year, iso.week)
         if activity.moving_time:
             by_week_hours[key] += activity.moving_time / 3600.0
-        load = float(activity.icu_training_load or 0)
         by_week_load[key] += load
-        by_day_load[day] += load
-        if activity.type:
-            sport_counts[activity.type] += 1
     hours = [round(v, 2) for v in by_week_hours.values() if v > 0]
     loads = [v for v in by_week_load.values() if v > 0]
     result: dict[str, Any] = {"lookback_days": lookback_days}
+    if activities_from is not None:
+        # The activity fetch hit its limit; figures cover only the days it returned.
+        result["activities_from"] = activities_from.isoformat()
     if hours:
         result["typical_weekly_hours"] = {
             "min": round(min(hours), 1),
