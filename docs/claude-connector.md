@@ -122,6 +122,19 @@ Claude reports “Couldn’t connect” even when Funnel is on.
 Free plans allow one custom connector; Pro/Max more. Another Funnel MCP
 already occupies a slot if you connected it the same way.
 
+### Friends: sign in with Intervals.icu
+
+When the server has [OAuth](identities.md#sign-in-with-intervalsicu-oauth)
+configured and the friend's athlete id is on the allowlist, skip the token:
+
+1. **Add custom connector** with the URL only, e.g.
+   `https://<magicdns-host>/intervals-icu/mcp`.
+2. Click **Connect**. Approve this server's consent page, then sign in to
+   Intervals.icu and approve access.
+3. Enable the connector in the chat and run `verify_setup`.
+
+Reconnect works with OAuth; it repeats the sign-in.
+
 ## Troubleshooting
 
 | What you see | Likely cause | What to do |
@@ -132,7 +145,9 @@ already occupies a slot if you connected it the same way.
 | 401 on `POST /mcp` from `curl` without `Authorization` | Expected once a link token is configured | Add the Bearer header on the connector |
 | 401 on `POST /mcp` **with** the header | Wrong token or extra whitespace/quotes | `Bearer` + space + the same value as `INTERVALS_ICU_LINK_TOKEN` |
 | Logs show Anthropic's `POST /mcp` **401**; no Request headers section in the dialog | Your account cannot send static headers | Remove the connector and re-add it with `?link=<link_token>` on the URL |
-| “Couldn't reach” after **Reconnect** though `/mcp` returned 200 | Reconnect restarts Claude's OAuth sign-in, which this server does not offer | Remove and re-add the connector instead of Reconnect |
+| “Couldn't reach” after **Reconnect** though `/mcp` returned 200 | Without OAuth configured, Reconnect starts a sign-in this server does not offer | Remove and re-add the connector, or configure [OAuth](identities.md#sign-in-with-intervalsicu-oauth) |
+| Friend approves on Intervals.icu, then gets 401 | Their athlete id is not on `INTERVALS_ICU_OAUTH_ALLOWED_ATHLETES` | Add it and restart the service |
+| Intervals.icu says “Invalid redirect_uri” | `<base URL>/auth/callback` not registered on the app | Add it under Settings → Apps → Manage App |
 | Tools missing in a chat | Connector added but not enabled for that conversation | Enable it in the chat tools menu (website **and** iOS) |
 
 ## Generate and write workouts

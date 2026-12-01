@@ -35,6 +35,21 @@ class ICUConfig(BaseSettings):
     intervals_icu_link_token: str = ""
     intervals_icu_identities_file: str = ""
 
+    # Sign in with Intervals.icu (OAuth). All optional; OAuth is on only when the
+    # client id, secret and public URL are set. See docs/identities.md.
+    intervals_icu_oauth_client_id: str = ""
+    intervals_icu_oauth_client_secret: str = ""
+    intervals_icu_oauth_base_url: str = ""
+    intervals_icu_oauth_issuer_url: str = ""
+    intervals_icu_oauth_allowed_athletes: str = ""
+    intervals_icu_oauth_state_dir: str = ""
+    intervals_icu_oauth_jwt_key: str = ""
+    intervals_icu_oauth_client_redirect_uris: str = ""
+
+    # Per request only: the bearer token of an OAuth-signed-in athlete. Set by
+    # identity.request_config(), never read from the environment.
+    intervals_icu_access_token: str = ""
+
     @field_validator("intervals_icu_delete_mode", mode="before")
     @classmethod
     def _normalize_delete_mode(cls, v: object) -> str:
@@ -94,7 +109,10 @@ def validate_credentials(config: ICUConfig) -> bool:
     Returns:
         True if credentials are valid, False otherwise
     """
-    if not config.intervals_icu_api_key or config.intervals_icu_api_key == "your_api_key_here":
+    has_key = bool(config.intervals_icu_api_key) and (
+        config.intervals_icu_api_key != "your_api_key_here"
+    )
+    if not has_key and not config.intervals_icu_access_token:
         return False
     # Do not reject specific athlete id values: any non-empty id may belong to a
     # real athlete (i123456 from .env.example is a valid id someone could own).

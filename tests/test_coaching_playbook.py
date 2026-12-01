@@ -41,6 +41,10 @@ class TestCoachingPlaybook:
         ):
             assert needle in COACHING_PLAYBOOK
 
+    def test_playbook_attributes_garmin_data(self):
+        """Intervals.icu API terms (section 1.1) require Garmin attribution."""
+        assert '"Data from Garmin"' in COACHING_PLAYBOOK
+
     def test_playbook_named_routines(self):
         for needle in (
             "**Morning check**",

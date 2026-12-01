@@ -94,6 +94,16 @@ After later pushes, GitHub Actions runs `scripts/host-pull.sh` on the host
 when `ENABLE_HOST_PULL=true` (see below). You can still run that script over
 SSH. Do not hook it from another project's pull helper.
 
+### Sign in with Intervals.icu (optional)
+
+To let invited friends connect without API keys, register an OAuth app on
+Intervals.icu (Settings → Apps), add `<base URL>/auth/callback` as its
+redirect URL, and set the `INTERVALS_ICU_OAUTH_*` variables in the host `.env`
+([identities.md](identities.md#sign-in-with-intervalsicu-oauth)). Put
+`INTERVALS_ICU_OAUTH_STATE_DIR` under `deploy/host.local/` (gitignored) or
+another mode-700 directory, include it in backups, and restart the unit. The
+startup log prints `intervals_sign_in=on, allowed_athletes=N`.
+
 ### GitHub Actions after a push
 
 `.github/workflows/deploy-host.yml` is the same script after the test suite

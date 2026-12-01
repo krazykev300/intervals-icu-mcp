@@ -60,6 +60,7 @@ make docker/run       # Run Docker container
 | Workout parser | `workout_parser.py` | Local linter/preview for workout descriptions |
 | Tool profile | `tool_profile.py` | `INTERVALS_ICU_TOOL_PROFILE` allow-lists + `mcp.tool` / `mcp.prompt` filters |
 | Identity | `identity.py` / `http_auth.py` | Link token → Intervals credentials; ASGI 401 without a bearer |
+| Sign-in | `oauth.py` | Optional "Sign in with Intervals.icu": FastMCP `OAuthProxy`, token verifier, athlete allowlist |
 | Coaching | `coaching/` | Fork-owned athlete-state assembly, brief computation, methodology (`sources.py` cites every number), data quality, and event references |
 | Prompts | `prompts/` | Coaching playbook (`coaching_playbook.py`), named routines (`routines.py`), Claude Skill renderer (`skill.py`); kept out of `server.py` for rebases |
 | Tools | `tools/` | Thin MCP surfaces for 16 tool modules plus the `_strava.py` helper (see below) |
@@ -110,9 +111,12 @@ One HTTP server can serve several athletes, each selected by a link token
   alone is not enough: any caller can pass any id as a tool argument.
 - **No per-athlete data in process state, files or logs** outside such a keyed
   cache.
+- **A signed-in athlete never falls back to the host key.** `request_config()`
+  gives an OAuth sign-in its own bearer token with the API key blanked.
 - `tests/test_identity_isolation.py` enforces the first two rules and drives two
-  identities through the HTTP gate. A new resource or tool that reads athlete
-  data gets a case there.
+  identities through the HTTP gate; `tests/test_oauth.py` does the same for an
+  OAuth sign-in. A new resource or tool that reads athlete data gets a case
+  there.
 
 ## Coaching numbers are data-driven
 

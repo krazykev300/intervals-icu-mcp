@@ -41,10 +41,12 @@ and write your calendar, wellness, and activities.
 
 ## 2. Point your client at the server
 
-The recommended path is `uvx` — nothing to clone. Paste one of the snippets
-from the README [Client Configuration](../README.md#client-configuration)
-section (Claude Desktop, Claude Code, or Cursor) and put **your** key and
-athlete ID in the `env` block.
+The recommended path is `uvx` — nothing to clone. Use the snippet below, or
+one from the README [Client Configuration](../README.md#client-configuration)
+section, and put **your** key and athlete ID in the `env` block. Plain
+`uvx intervals-icu-mcp` installs the upstream package from PyPI, without this
+fork's coaching tools; `--from git+https://github.com/krazykev300/intervals-icu-mcp`
+installs this fork.
 
 Claude Desktop (macOS:
 `~/Library/Application Support/Claude/claude_desktop_config.json`; Windows:
@@ -55,7 +57,11 @@ Claude Desktop (macOS:
   "mcpServers": {
     "intervals-icu": {
       "command": "uvx",
-      "args": ["intervals-icu-mcp"],
+      "args": [
+        "--from",
+        "git+https://github.com/krazykev300/intervals-icu-mcp",
+        "intervals-icu-mcp"
+      ],
       "env": {
         "INTERVALS_ICU_API_KEY": "your-api-key-here",
         "INTERVALS_ICU_ATHLETE_ID": "i123456"
@@ -169,6 +175,21 @@ and their own client memory.
 
 Sharing the git repo, this page, and example *prompts* is the intended way to
 pass the workflow along.
+
+## Using a friend's server (no API key)
+
+If someone who runs this server invites you, you do not need an API key or any
+install:
+
+1. Send them your Intervals.icu athlete ID (`i…`, from your profile URL) so
+   they can allow it.
+2. In Claude, **Customize → Connectors → Add custom connector** with the URL
+   they give you, then **Connect**. Approve the consent page and sign in to
+   Intervals.icu.
+3. Enable the connector in a chat and run `verify_setup`.
+
+To leave, disconnect the app in Intervals.icu under Settings → Apps. What the
+server stores is in its [privacy policy](privacy.md).
 
 ## Optional: phone or ChatGPT (HTTP)
 

@@ -439,6 +439,11 @@ proxy for this). A friend adds the connector URL, clicks sign in, logs in to
 Intervals, and is done. No tokens are pasted anywhere. Link tokens remain as
 the simple path for the owner and for other MCP clients.
 
+**Built ahead of the database** (backlog 5.1): sign-ins live in FastMCP's
+encrypted file store under `INTERVALS_ICU_OAUTH_STATE_DIR` until the
+`credentials` table exists; an allowlist env var stands in for `athletes`.
+See [identities.md](identities.md#sign-in-with-intervalsicu-oauth).
+
 Check before building: the scopes an OAuth app can request cover calendar
 writes and wellness; whether a personal-use app is acceptable under the API
 terms; and how Claude's connector sign-in behaves behind a Tailscale Funnel
@@ -548,4 +553,5 @@ because the athlete edits the calendar by hand.
 4. `session_reviews`, `progression`, `daily_briefs` as the features that use
    them arrive.
 5. `plans`, `plan_weeks` with the season planner.
-6. Intervals OAuth, connector sign-in, `webhook_inbox`.
+6. `webhook_inbox`. (Intervals OAuth and connector sign-in shipped first, with
+   tokens in FastMCP's encrypted store; move them into `credentials` here.)

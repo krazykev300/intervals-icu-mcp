@@ -12,13 +12,20 @@ from .prompts.coaching_playbook import COACHING_PLAYBOOK, SERVER_INSTRUCTIONS
 # Load environment variables
 load_dotenv()
 
+from .auth import load_config
+from .oauth import build_auth
+
+# Process-wide settings only (tool profile, delete mode, sign-in). Never the
+# caller's credentials: tools get those from identity.request_config().
+_CONFIG = load_config()
+
 # Initialize FastMCP server. `instructions` are the coaching skill: clients
 # that honor MCP server instructions (Claude.ai / iOS) follow the playbook
-# without the user pasting a kickoff prompt.
-mcp = FastMCP("intervals_icu_mcp", instructions=SERVER_INSTRUCTIONS)
+# without the user pasting a kickoff prompt. `auth` is "Sign in with
+# Intervals.icu" for the HTTP transport, or None when it is not configured.
+mcp = FastMCP("intervals_icu_mcp", instructions=SERVER_INSTRUCTIONS, auth=build_auth(_CONFIG))
 
 # Register middleware
-from .auth import load_config
 from .middleware import ConfigMiddleware
 
 mcp.add_middleware(ConfigMiddleware())
@@ -27,7 +34,6 @@ mcp.add_middleware(ConfigMiddleware())
 # LLM's reach — a prompt cannot summon a tool that was never registered.
 from .tool_profile import install_prompt_profile_filter, install_tool_profile_filter
 
-_CONFIG = load_config()
 _DELETE_MODE = _CONFIG.intervals_icu_delete_mode
 _TOOL_PROFILE = _CONFIG.intervals_icu_tool_profile
 install_tool_profile_filter(mcp, _TOOL_PROFILE)
@@ -1249,11 +1255,19 @@ def main() -> None:
         kwargs["path"] = args.path
     from .http_auth import starlette_middleware
     from .identity import http_auth_required, list_identities
+    from .oauth import oauth_enabled as _oauth_enabled
 
-    kwargs["middleware"] = starlette_middleware()
+    kwargs["middleware"] = starlette_middleware(oauth=_oauth_enabled(_CONFIG))
+    from .oauth import allowed_athletes, oauth_enabled
+
+    sign_in = (
+        f"on, allowed_athletes={len(allowed_athletes(_CONFIG))}"
+        if oauth_enabled(_CONFIG)
+        else "off"
+    )
     print(
         f"intervals-icu MCP HTTP: http_auth_required={http_auth_required()}, "
-        f"identities={len(list_identities())}",
+        f"identities={len(list_identities())}, intervals_sign_in={sign_in}",
         file=sys.stderr,
     )
     mcp.run(transport=args.transport, **kwargs)

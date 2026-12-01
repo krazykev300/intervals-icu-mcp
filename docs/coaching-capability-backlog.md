@@ -483,6 +483,13 @@ depends on a Claude client being available to run it.
 See the data-store design. Friends add the connector and log in; no API keys
 or tokens are exchanged by hand.
 
+**Done:** `oauth.py` puts FastMCP's `OAuthProxy` in front of Intervals.icu
+OAuth when `INTERVALS_ICU_OAUTH_*` is set: consent page, encrypted token store,
+per-request check against `GET /athlete/0`, an athlete allowlist, and scopes
+by tool profile. Link tokens keep working beside it. Not yet checked live:
+the Connect flow from Claude, Claude's discovery behind a Funnel path, and
+which scopes curves, custom items and mark-done need.
+
 ### 5.2 Data-quality sentinel [done, unchecked live, M]
 
 The hardest practical problem people report with LLM coaching on Intervals
