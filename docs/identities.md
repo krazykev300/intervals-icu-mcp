@@ -49,6 +49,10 @@ API key (`identity.py` + `ConfigMiddleware`).
 
 stdio (local Cursor `uvx`) never uses this gate. It keeps using `.env`.
 
+With [Sign in with Intervals.icu](#sign-in-with-intervalsicu-oauth) on,
+FastMCP's auth answers unauthenticated requests instead of this gate, and link
+tokens are still accepted.
+
 ### `INTERVALS_ICU_HTTP_AUTH`
 
 | Value | Behavior |
@@ -143,6 +147,60 @@ If a link token is configured, Serve clients must send it too:
 
 If you have **no** `INTERVALS_ICU_LINK_TOKEN` and no identities file, HTTP stays
 open (`auto`). That is the Serve-only setup.
+
+## Sign in with Intervals.icu (OAuth)
+
+For friends on a shared server, OAuth replaces "send me your API key, here is a
+link token". They add the connector URL in Claude, click **Connect**, approve
+on Intervals.icu, and are in. Nobody pastes a key or a token.
+
+**How it works.** FastMCP's `OAuthProxy` (`oauth.py`) handles Claude's client
+registration, shows a consent page, and sends the athlete to Intervals.icu to
+approve. Their Intervals.icu access token is stored encrypted on the host;
+Claude gets a token from this server instead. On every request the server asks
+Intervals.icu who the token belongs to (`GET /athlete/0`, cached 5 minutes) and
+calls the API with that athlete's bearer token. The host API key is never used
+for them.
+
+**Who may sign in.** Only athletes on the allowlist: the ids in
+`INTERVALS_ICU_OAUTH_ALLOWED_ATHLETES` plus the host's own
+`INTERVALS_ICU_ATHLETE_ID`. Anyone else who finds the URL gets a 401 after
+approving. The server refuses to start with OAuth on and nobody allowed.
+
+**Link tokens keep working.** A link token sent as `Authorization: Bearer`, in
+`X-Intervals-Link` or as `?link=` is accepted beside OAuth, so the owner and
+non-Claude clients need no change.
+
+| Variable | Meaning |
+| --- | --- |
+| `INTERVALS_ICU_OAUTH_CLIENT_ID` / `_CLIENT_SECRET` | From Intervals.icu Settings → Apps → Manage App |
+| `INTERVALS_ICU_OAUTH_BASE_URL` | Public URL of this server, including any Funnel path, e.g. `https://<magicdns>/intervals-icu` |
+| `INTERVALS_ICU_OAUTH_ALLOWED_ATHLETES` | Comma-separated athlete ids that may sign in |
+| `INTERVALS_ICU_OAUTH_STATE_DIR` | Where encrypted sign-ins are stored (mode 700). Back it up; deleting it signs everyone out |
+| `INTERVALS_ICU_OAUTH_JWT_KEY` | Optional signing/encryption key (`openssl rand -hex 32`); defaults to one derived from the client secret |
+| `INTERVALS_ICU_OAUTH_ISSUER_URL` | Optional; defaults to the base URL |
+| `INTERVALS_ICU_OAUTH_CLIENT_REDIRECT_URIS` | Optional; defaults to Claude's callbacks |
+
+OAuth is on only when the client id, secret and base URL are all set.
+
+**Register the redirect URL** `<base URL>/auth/callback` on the app's Manage
+App page in Intervals.icu (exact match, no wildcards).
+
+**Scopes requested** follow the tool profile. `coaching`:
+`ACTIVITY:WRITE,WELLNESS:WRITE,CALENDAR:WRITE,LIBRARY:READ,SETTINGS:READ`.
+`full` adds `LIBRARY:WRITE` and `SETTINGS:WRITE`. A call the sign-in did not
+grant returns "this Intervals.icu sign-in did not grant access".
+
+**Removing someone.** Take their id off the allowlist and restart the
+service. They can also disconnect the app in Intervals.icu under Settings →
+Apps. Intervals.icu issues no refresh tokens; if it expires a token, Claude
+gets a 401 and the athlete reconnects.
+
+**Funnel path.** OAuth discovery documents (`/.well-known/...`) for a server
+mounted at `/intervals-icu` resolve at the host root. If another service owns
+the root of Funnel 443, check that Claude's Connect flow reaches this server
+before relying on it; serving this server at the Funnel root avoids the
+question.
 
 ## Isolation between athletes
 

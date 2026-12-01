@@ -49,8 +49,9 @@ def _is_auth_exempt(path: str) -> bool:
 class LinkTokenMiddleware:
     """Pure ASGI middleware so request-scoped identity uses contextvars correctly."""
 
-    def __init__(self, app: ASGIApp) -> None:
+    def __init__(self, app: ASGIApp, *, oauth: bool = False) -> None:
         self.app = app
+        self.oauth = oauth
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -59,6 +60,11 @@ class LinkTokenMiddleware:
 
         # Always strip ?link= so the secret never reaches logs, even when auth is off.
         query_token = _pop_query_token(scope)
+
+        if self.oauth:
+            await self._oauth_passthrough(scope, receive, send, query_token)
+            return
+
         if not http_auth_required():
             await self.app(scope, receive, send)
             return
@@ -79,6 +85,33 @@ class LinkTokenMiddleware:
             await _send_unauthorized(send)
             return
 
+        reset_token = set_http_config(config_for_identity(identity))
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            reset_http_config(reset_token)
+
+    async def _oauth_passthrough(
+        self, scope: Scope, receive: Receive, send: Send, query_token: str
+    ) -> None:
+        """With sign-in on, FastMCP's auth answers 401s (with the OAuth discovery header).
+
+        This gate only turns `X-Intervals-Link` or `?link=` into a bearer header,
+        so a link token reaches the provider the same way as an OAuth token, and
+        binds the link identity for code that reads the request contextvar.
+        """
+        headers: list[tuple[bytes, bytes]] = list(scope.get("headers", []))
+        lowered = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in headers}
+        authorization = lowered.get("authorization", "")
+        token = extract_link_token(authorization, lowered.get("x-intervals-link", ""), query_token)
+        if token and not authorization.strip():
+            headers.append((b"authorization", f"Bearer {token}".encode("latin-1")))
+            scope = {**scope, "headers": headers}
+
+        identity = lookup_identity(token)
+        if identity is None:
+            await self.app(scope, receive, send)
+            return
         reset_token = set_http_config(config_for_identity(identity))
         try:
             await self.app(scope, receive, send)
@@ -111,8 +144,15 @@ def _pop_query_token(scope: Scope) -> str:
     return token
 
 
-def starlette_middleware() -> list[Any]:
-    """Always installed; no-ops when no link tokens are configured (HTTP_AUTH=auto)."""
+def starlette_middleware(oauth: bool = False) -> list[Any]:
+    """Always installed; no-ops when no link tokens are configured (HTTP_AUTH=auto).
+
+    With `oauth=True` (Sign in with Intervals.icu configured) the OAuth provider
+    installs the gate in passthrough mode itself, so nothing is added here.
+    """
+    if oauth:
+        # IntervalsOAuthProvider installs the gate itself, ahead of FastMCP's auth.
+        return []
     return [Middleware(LinkTokenMiddleware)]
 
 

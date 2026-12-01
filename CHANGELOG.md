@@ -18,6 +18,7 @@ breaking; this narrower contract applies from the next release onward.)
 ## [Unreleased]
 
 ### Added
+- Sign in with Intervals.icu (OAuth) for the shared HTTP server: set `INTERVALS_ICU_OAUTH_CLIENT_ID`, `_CLIENT_SECRET`, `_BASE_URL` and `_ALLOWED_ATHLETES`, and invited athletes add the connector URL in Claude and click Connect, with no API key or link token. Tokens are stored encrypted and checked against Intervals.icu on each request; only allowlisted athletes get in; scopes follow the tool profile. Link tokens keep working beside it, and nothing changes unless the variables are set. See `docs/identities.md`.
 - `icu_log_session` writes the log (RPE, notes, kg, name) onto the day's watch or Strava recording and pairs it to `event_id`, instead of creating a second, manual activity beside the upload. Run again after a late upload to merge an earlier manual log into the recording; the manual copy is deleted only in `DELETE_MODE=full` and otherwise reported. New `activity_id` parameter picks the recording when several match.
 - Methodology "Where these numbers come from": every coaching constant names its basis (sourced, derived or a coaching default) and references, from `coaching/sources.py`; a test fails while a constant has none.
 - `coach_brief.returning` on `icu_get_athlete_state` — a SICK / INJURED window that ended in the last 14 days, with days missed, the return-from-break rule and the rebuild week; `load.next_week_target` follows that rule until the rebuild ends.

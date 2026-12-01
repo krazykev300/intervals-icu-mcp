@@ -376,8 +376,47 @@ async def main():
             "## 7. Illness and injury protocol" in _text(res)
             and "## Return from a break" in _text(res),
         )
+    await _signed_in_write()
     print(f"\n{sum(ok)}/{len(ok)} passed")
     return all(ok)
+
+
+async def _signed_in_write():
+    """A write by an athlete signed in with Intervals.icu uses their token, not the host key."""
+    import fastmcp.server.dependencies as deps
+    from fastmcp.server.auth import AccessToken
+
+    friend = AccessToken(
+        token="friend-oauth",
+        client_id="i2",
+        scopes=[],
+        expires_at=None,
+        claims={"source": "intervals_oauth", "athlete_id": "i2"},
+    )
+    original = deps.get_access_token
+    deps.get_access_token = lambda: friend
+    try:
+        async with Client(mcp) as c, respx.mock(base_url=B, assert_all_called=False) as m:
+            route = m.post("/athlete/i2/events").mock(side_effect=echo("oauth_create"))
+            host = m.post("/athlete/i1/events").mock(side_effect=echo("host_create"))
+            r = await c.call_tool(
+                "icu_create_event",
+                {
+                    "start_date": "2026-12-01",
+                    "name": "Easy 60",
+                    "category": "WORKOUT",
+                    "event_type": "Ride",
+                },
+            )
+            check("signed-in create ok", "error" not in json.loads(_text(r)))
+            check("signed-in create lands on their calendar", route.called and not host.called)
+            check(
+                "signed-in create sends their bearer, not the host key",
+                route.called
+                and route.calls.last.request.headers["authorization"] == "Bearer friend-oauth",
+            )
+    finally:
+        deps.get_access_token = original
 
 
 if __name__ == "__main__":
