@@ -486,9 +486,14 @@ or tokens are exchanged by hand.
 **Done:** `oauth.py` puts FastMCP's `OAuthProxy` in front of Intervals.icu
 OAuth when `INTERVALS_ICU_OAUTH_*` is set: consent page, encrypted token store,
 per-request check against `GET /athlete/0`, an athlete allowlist, and scopes
-by tool profile. Link tokens keep working beside it. Not yet checked live:
-the Connect flow from Claude, Claude's discovery behind a Funnel path (8.11),
-and which scopes curves, custom items and mark-done need.
+by tool profile. Link tokens keep working beside it.
+
+Checked live (owner, 2026-12-01): Claude's Connect flow behind the Funnel path
+(with the 8.11 routes) signed in and the profile, activity, calendar and
+athlete-state reads returned the owner's data. Not yet checked live: a write
+over a sign-in, a friend's sign-in, and the scopes for curves, custom items
+and mark-done. Bugs that run surfaced went to separate fixes: brief built from
+a partial `include`, empty profile `fitness`, load on the UTC day.
 
 Learned while registering the app (Settings → Apps → Manage App):
 
@@ -763,8 +768,8 @@ because another MCP owns the root of that Funnel hostname. OAuth discovery
 documents for a server under a path resolve at the host root, which returned
 404 after #33 deployed. Worked around with two Funnel routes that send just
 those root paths to this server (`docs/identities.md`, "Funnel path"); the
-discovery chain then resolved from outside. Still to confirm: a full Connect
-from Claude (5.1). Two ways to give the server a root of its own and drop the
+discovery chain then resolved from outside, and the owner's Connect from
+Claude succeeded (5.1). Two ways to give the server a root of its own and drop the
 extra routes:
 
 - **A second Tailscale node** on the same box (sidecar or a second `tailscaled`
