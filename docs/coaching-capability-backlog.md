@@ -478,7 +478,7 @@ depends on a Claude client being available to run it.
 
 ## 5. Platform
 
-### 5.1 Sign in with Intervals [next, M]
+### 5.1 Sign in with Intervals [done, unchecked live, M]
 
 See the data-store design. Friends add the connector and log in; no API keys
 or tokens are exchanged by hand.
@@ -487,8 +487,20 @@ or tokens are exchanged by hand.
 OAuth when `INTERVALS_ICU_OAUTH_*` is set: consent page, encrypted token store,
 per-request check against `GET /athlete/0`, an athlete allowlist, and scopes
 by tool profile. Link tokens keep working beside it. Not yet checked live:
-the Connect flow from Claude, Claude's discovery behind a Funnel path, and
-which scopes curves, custom items and mark-done need.
+the Connect flow from Claude, Claude's discovery behind a Funnel path (8.11),
+and which scopes curves, custom items and mark-done need.
+
+Learned while registering the app (Settings → Apps → Manage App):
+
+- The app stays hidden from other users until you email
+  support@intervals.icu to list it. Unlisted is fine for invited friends: anyone
+  can still be sent to its consent page. Listing needs a privacy policy
+  (`docs/privacy.md`).
+- Redirect URLs must match exactly and several are allowed, so a move to a new
+  hostname can keep the old one working during the switch (8.11).
+- The client secret is shown behind "View Secret" and can be rotated there.
+  It goes only into the host `.env`; see 8.13.
+- Rate limits are per app, shared by every athlete who signs in; see 5.6.
 
 ### 5.2 Data-quality sentinel [done, unchecked live, M]
 
@@ -538,6 +550,15 @@ overruled, error rates by tool. This is the eval harness running on real use.
 
 Back off and retry on Intervals rate-limit and server errors, cap concurrent
 requests per athlete, and degrade to a partial brief with the failure named.
+
+OAuth sign-ins (5.1) count against the app's limits, shown on Manage App:
+8,000 requests a day (100 per user, minimum 8,000, reset at midnight UTC) and
+2,500 per rolling 15 minutes, across all signed-in athletes. API-key and link
+token calls do not use the app quota. Count the calls one
+`icu_get_athlete_state` makes (wellness, events, activities, curves, settings,
+up to 12 stream checks, durability) plus the 5-minute token check, and log a
+warning before the daily budget runs out. Plenty for a few friends; it matters
+before inviting a group.
 
 ### 5.7 Other clients [later, S]
 
@@ -734,6 +755,57 @@ entry, or decide it is a sensor-sanity limit that belongs in its own table.
 - `data_quality.py`: dropout lengths, power and heart-rate ceilings, the
   600 s minimum ride, the 0.8 active share and the dedupe rounding. These are
   likely sensor-sanity limits rather than coaching numbers.
+
+### 8.11 Own hostname or domain for the coach server [next, S]
+
+Today the server sits at `https://<host>.<tailnet>.ts.net/intervals-icu`
+because another MCP owns the root of that Funnel hostname (its `/mcp` answers
+401 and root `/.well-known/oauth-*` returns 404). OAuth discovery documents for
+a server under a path resolve at the host root, so Claude's Connect flow may
+not find this server's. Check it with the owner's own Connect test first
+(5.1). Two ways to give the server a root of its own:
+
+- **A second Tailscale node** on the same box (sidecar or a second `tailscaled`
+  with its own state dir), e.g. `coach.<tailnet>.ts.net/mcp`. Needs Funnel
+  allowed for that node in the tailnet policy. Funnel serves only the
+  tailnet's `*.ts.net` names, so it cannot put the server on the owner's own
+  domain.
+- **The owner's domain**, e.g. `coach.<domain>/mcp`, through Cloudflare Tunnel
+  (outbound only, Cloudflare holds the certificate) or a small cloud server
+  running Caddy that forwards over the tailnet. Avoid a router port forward.
+
+Moving breaks connected friends once. Claude keeps the URL each friend pasted,
+and the token this server issues is bound to `INTERVALS_ICU_OAUTH_BASE_URL`,
+so after the change their connector fails or asks to reconnect. Each friend
+removes the connector, adds the new URL and signs in again; their Intervals
+data is untouched. To move: add the new redirect URL beside the old one on
+Manage App, keep `INTERVALS_ICU_OAUTH_STATE_DIR` and `_JWT_KEY`, change the
+base URL, send friends the new URL, then remove the old redirect URL. Cheapest
+before the first friend connects.
+
+### 8.12 Garmin data may leave the Intervals.icu API [later, S]
+
+Manage App and the apply form carry a notice that Garmin changed its terms and
+Intervals.icu will likely have to block Garmin data in the API. That applies to
+API keys as well as OAuth. If it happens, Garmin-recorded activities would
+disappear from `icu_get_athlete_state` and the activity reads, and the brief
+would under-count load. Watch the forum thread linked from the notice; when
+it lands, flag the gap in `analysis.gaps` (5.2) instead of coaching from the
+missing load. The "Data from Garmin" attribution rule in the playbook
+(API terms §1.1) goes away with it.
+
+### 8.13 Safer host secret setup [next, S]
+
+Setting the OAuth secret on the host by hand went wrong twice: the setup script
+picked the GitHub runner unit (its name also contains "intervals") instead of
+`intervals-icu.service`, so it fell back to asking for the `.env` path; the
+secret was then pasted into that visible path prompt and printed in an error,
+and later pasted three times into the hidden prompt. The secret had to be
+rotated. Replace the script with an admin command on the server's own CLI
+(`intervals-icu-mcp admin set-oauth`) that writes to the `.env` the service
+uses, asks for the secret only at a hidden prompt, rejects a value that is not
+32 hex characters or is a repeat, and prints a fingerprint instead of the
+value. Fits with the admin commands in the data-store design (§5 Step 1).
 
 ## Sources
 
