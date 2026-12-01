@@ -56,6 +56,10 @@ sudo tailscale funnel --bg --https=443 --set-path=/intervals-icu http://127.0.0.
 sudo tailscale funnel status
 ```
 
+With [Sign in with Intervals.icu](identities.md#sign-in-with-intervalsicu-oauth),
+also add the two `/.well-known/...` routes from that section, or Claude's
+Connect button cannot find the sign-in documents.
+
 Expect:
 
 ```text
