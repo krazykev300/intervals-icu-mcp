@@ -206,4 +206,6 @@ class TestHttpIdentityReachesEveryCall:
         )
         assert "error" not in result, result
         assert intervals_api, "no Intervals call was made"
+        # Fitness comes from wellness, read on the same caller's credentials.
+        assert any(path.endswith("/wellness") for _, path in intervals_api), intervals_api
         assert all(key == FRIEND["key"] for key, _ in intervals_api), intervals_api

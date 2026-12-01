@@ -307,3 +307,65 @@ class TestGetFitnessChart:
         assert response["data"]["count"] == 0
         assert response["data"]["series"] == []
         assert "message" in response["metadata"]
+
+
+class TestAthleteProfileFitnessFromWellness:
+    """GET /athlete/{id} carries no CTL/ATL/TSB; the profile reads them from wellness."""
+
+    # Trimmed from a live GET /athlete/{id}: no ctl/atl/tsb keys at all.
+    ATHLETE = {
+        "id": "i123456",
+        "name": "Test Athlete",
+        "timezone": "Europe/Zurich",
+        "icu_weight": 77.5,
+        "icu_form_as_percent": False,
+        "sportSettings": [{"id": 1, "types": ["Ride"], "ftp": 300, "lthr": 176}],
+    }
+
+    async def test_fitness_filled_from_latest_wellness_day(self, mock_config, respx_mock):
+        respx_mock.get("/athlete/i123456").mock(return_value=Response(200, json=self.ATHLETE))
+        wellness = respx_mock.get("/athlete/i123456/wellness").mock(
+            return_value=Response(
+                200,
+                json=[
+                    {"id": "2026-11-30", "ctl": 66.43, "atl": 69.2, "rampRate": -1.6},
+                    {"id": "2026-12-01", "ctl": 65.91, "atl": 66.42, "rampRate": -0.52},
+                ],
+            )
+        )
+
+        response = json.loads(await get_athlete_profile(ctx=_ctx(mock_config)))
+
+        assert response["data"]["fitness"] == {
+            "ctl": 65.9,
+            "atl": 66.4,
+            "tsb": -0.5,
+            "ramp_rate": -0.5,
+            "as_of": "2026-12-01",
+            "source": "wellness",
+        }
+        assert response["analysis"]["form_status"] == "optimal"
+        assert "fitness_note" not in response.get("metadata", {})
+        params = wellness.calls.last.request.url.params
+        assert params["fields"] == "id,ctl,atl,rampRate"
+        assert "oldest" in params and "newest" in params
+
+    async def test_no_wellness_fitness_says_where_to_look(self, mock_config, respx_mock):
+        respx_mock.get("/athlete/i123456").mock(return_value=Response(200, json=self.ATHLETE))
+        respx_mock.get("/athlete/i123456/wellness").mock(return_value=Response(200, json=[]))
+
+        response = json.loads(await get_athlete_profile(ctx=_ctx(mock_config)))
+
+        assert response["data"]["fitness"] == {}
+        assert "icu_get_fitness_chart" in response["metadata"]["fitness_note"]
+        assert response["data"]["profile"]["name"] == "Test Athlete"
+
+    async def test_wellness_error_keeps_profile(self, mock_config, respx_mock):
+        respx_mock.get("/athlete/i123456").mock(return_value=Response(200, json=self.ATHLETE))
+        respx_mock.get("/athlete/i123456/wellness").mock(return_value=Response(500, json={}))
+
+        response = json.loads(await get_athlete_profile(ctx=_ctx(mock_config)))
+
+        assert "error" not in response
+        assert response["data"]["sports"][0]["ftp_watts"] == 300
+        assert "fitness_note" in response["metadata"]

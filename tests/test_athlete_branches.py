@@ -75,6 +75,11 @@ class TestAthleteProfileFormBuckets:
 
 
 class TestAthleteProfileSportSettings:
+    @pytest.fixture(autouse=True)
+    def _no_wellness(self, respx_mock):
+        # The profile reads fitness from wellness; these tests only care about sports.
+        respx_mock.get("/athlete/i123456/wellness").mock(return_value=Response(200, json=[]))
+
     async def test_pace_threshold_formatted(self, mock_config, respx_mock):
         """Run threshold_pace is rendered with the same unit suffixes as sport settings tools."""
         respx_mock.get("/athlete/i123456").mock(

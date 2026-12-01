@@ -745,6 +745,7 @@ async def athlete_profile_resource() -> str:
     from .identity import request_config
     from .response_builder import ResponseBuilder
     from .sport_settings_format import format_sport_settings_entry
+    from .tools.athlete import FITNESS_UNAVAILABLE_NOTE, current_fitness
 
     # Resources skip the tool middleware, so pick the caller's identity here.
     config = request_config()
@@ -753,6 +754,8 @@ async def athlete_profile_resource() -> str:
         async with ICUClient(config) as client:
             # Get athlete profile
             athlete = await client.get_athlete()
+            # The athlete record has no CTL/ATL/TSB; read them from wellness.
+            fitness = await current_fitness(client, athlete)
 
             # Build minimal profile data
             data: dict[str, Any] = {
@@ -762,10 +765,11 @@ async def athlete_profile_resource() -> str:
                     "weight": athlete.weight,
                 },
                 "fitness": {
-                    "ctl": athlete.ctl,
-                    "atl": athlete.atl,
-                    "tsb": athlete.tsb,
-                    "ramp_rate": athlete.ramp_rate,
+                    "ctl": fitness.get("ctl"),
+                    "atl": fitness.get("atl"),
+                    "tsb": fitness.get("tsb"),
+                    "ramp_rate": fitness.get("ramp_rate"),
+                    "as_of": fitness.get("as_of"),
                 },
             }
 
@@ -776,7 +780,10 @@ async def athlete_profile_resource() -> str:
                     for sport in athlete.sport_settings
                 ]
 
-            return ResponseBuilder.build_response(data, metadata={"type": "athlete_profile"})
+            metadata: dict[str, Any] = {"type": "athlete_profile"}
+            if not fitness:
+                metadata["fitness_note"] = FITNESS_UNAVAILABLE_NOTE
+            return ResponseBuilder.build_response(data, metadata=metadata)
     except ICUAPIError as e:
         return ResponseBuilder.build_error_response(e.message, error_type="api_error")
 

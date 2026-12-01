@@ -199,6 +199,9 @@ class Athlete(BaseModel):
     dob: str | None = None
     sex: str | None = None
     created: datetime | None = None
+    timezone: str | None = None
+    # GET /athlete/{id} does not send these; the profile tool fills its fitness
+    # block from wellness instead. Kept for older payloads and tests.
     ctl: float | None = None
     atl: float | None = None
     tsb: float | None = None
