@@ -710,7 +710,7 @@ commit when no lane has them open, and add the check to both.
 **Done:** the three files still drifting are formatted (`test_athlete_state.py`
 had already been fixed), and `ruff format --check` runs in `make lint` and in CI.
 
-### 8.8 Ramp cap with no reference week [now, S]
+### 8.8 Ramp cap with no reference week [done, unchecked live, S]
 
 The 1.3x weekly cap (#23) is a multiple of the reference week: the larger of
 the last completed week and the mean of the last three. When every recent week
@@ -725,6 +725,19 @@ treat N zero weeks as a break and apply `RETURN_FROM_BREAK` by weeks missed;
 use the last non-zero week as the reference; or cap from a CTL floor
 (`7 x CTL x 1.3`). Touches `coaching/coach_brief.py`, `coaching/methodology.py`
 and `coaching/sources.py`.
+
+**Done:** checked the owner's last 53 weeks (Intervals fitness chart): one zero-load week and no
+point where all three reference weeks were empty with CTL above 10, so this is a
+guard for friends and unlogged time off rather than a common case. Chose the
+break rule: `unlogged_break()` in `coaching/coach_brief.py` treats `UNLOGGED_BREAK_ZERO_WEEKS_MIN`
+(3, derived: the cap's reference window) zero-load weeks after a loaded week as
+a break, fills `returning` (`category: BREAK`, `logged: false`) and applies
+`RETURN_FROM_BREAK` from the last loaded day; a logged SICK / INJURED rebuild
+still wins. Rejected the last non-zero week (allows 130% of the pre-break week after a
+month off) and the CTL floor `7 x CTL x 1.3` (binds only when CTL < 21.7 x
+the ramp rate, and caps a new athlete at zero). With no loaded week in the
+window the basis says the cap has no reference. Not checked live: the
+answer shape of a brief with an unlogged `returning`.
 
 
 ### 8.9 Data-driven coaching numbers [done, unchecked live, M]

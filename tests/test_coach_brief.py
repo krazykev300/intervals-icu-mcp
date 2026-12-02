@@ -89,8 +89,8 @@ class TestProvenance:
 
         assert first == second
         provenance = first["provenance"]
-        assert provenance["engine_version"] == "1.0.0"
-        assert provenance["kb_version"] == "1.2.0"
+        assert provenance["engine_version"] == "1.1.0"
+        assert provenance["kb_version"] == "1.3.0"
         assert provenance["values"]["load"]["rule_id"] == "weekly_load_target.v1"
         assert provenance["values"]["phase"]["source"] == "unspecified"
 
@@ -571,3 +571,69 @@ class TestRecentBreak:
 
         assert "returning" not in brief
         assert brief["away"][0]["category"] == "SICK"
+
+
+class TestUnloggedBreak:
+    """Three zero-load weeks with no SICK / INJURED event take the return rule (backlog 8.8)."""
+
+    @staticmethod
+    def _build(loads: list[int], **overrides):
+        args = {
+            "activities": _weeks(loads),
+            "phase_context": {"current_phase": "build", "source": "derived_from_race"},
+            "events": [_event(TODAY + timedelta(days=60), "RACE_A", type="Ride")],
+            "current_fitness": {"ctl": 40.0, "tsb": 20.0},
+        }
+        args.update(overrides)
+        return _brief(**args)
+
+    def test_ongoing_break_starts_the_rebuild_not_the_ctl_ramp(self):
+        brief = self._build([500, 520, 540, 0, 0, 0])
+
+        returning = brief["returning"]
+        assert returning["category"] == "BREAK"
+        assert returning["logged"] is False
+        assert returning["zero_load_weeks"] == 3
+        # last loaded day Wed 21 Oct; the break runs to yesterday
+        assert (returning["start"], returning["end"]) == ("2026-10-22", "2026-11-15")
+        assert returning["days_missed"] == 25
+        assert returning["rule"] == "long"
+        assert returning["rebuild_weeks"] == 4
+        assert returning["this_rebuild_week"] == 1
+        # the last full week before the break, at the long rule's 50%
+        assert returning["pre_break_week_load"] == 520
+        target = brief["load"]["next_week_target"]
+        assert target["load"] == 260
+        assert "return from break (25 days missed)" in target["basis"]
+        assert any("No load recorded for 3 weeks" in a for a in brief["next_actions"])
+        rule = brief["provenance"]["values"]["returning"]["rule_id"]
+        assert rule == "return_from_unlogged_break.v1"
+
+    def test_first_week_back_keeps_the_rebuild(self):
+        brief = self._build([500, 520, 540, 0, 0, 0, 300])
+
+        returning = brief["returning"]
+        assert returning["end"] == "2026-11-10"  # the day before the first ride back
+        assert returning["in_rebuild"] is True
+        assert brief["load"]["next_week_target"]["load"] == round(520 * 0.5)
+        assert not any("No load recorded" in a for a in brief["next_actions"])
+
+    def test_two_zero_weeks_stay_with_the_cap(self):
+        brief = self._build([500, 520, 540, 560, 0, 0])
+
+        assert "returning" not in brief
+        # reference = max(0, mean(560, 0, 0)) = 187
+        assert brief["load"]["next_week_target"]["load"] == round(187 * 1.3)
+
+    def test_logged_illness_wins(self):
+        sick = _event(date(2026, 10, 26), "SICK", name="Flu", end_date_local="2026-11-14")
+        brief = self._build([500, 520, 540, 0, 0, 0], events=[sick])
+
+        assert brief["returning"]["category"] == "SICK"
+        assert "logged" not in brief["returning"]
+
+    def test_no_load_history_says_the_cap_has_no_reference(self):
+        brief = self._build([], current_fitness={"ctl": 10.0, "tsb": 0.0})
+
+        assert "returning" not in brief
+        assert "no completed week with load" in brief["load"]["next_week_target"]["basis"]

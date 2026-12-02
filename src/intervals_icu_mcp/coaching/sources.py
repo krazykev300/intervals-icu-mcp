@@ -401,6 +401,14 @@ PARAMETER_SOURCES: dict[str, dict[str, Any]] = {
         "above-the-neck colds light",
         "refs": ["coyle_1984", "mujika_padilla_2000", "schwellnus_2022", "eichner_neck_check"],
     },
+    "UNLOGGED_BREAK_ZERO_WEEKS_MIN": {
+        "basis": "derived",
+        "rationale": "Equals the ramp cap's three-week reference window, so the cap is never "
+        "left without a reference week. Three weeks is also where measurable detraining is "
+        "reported (VO2max -7% after 21 days off), so the return rule, not the CTL ramp, "
+        "sets the first week back",
+        "refs": ["coyle_1984", "mujika_padilla_2000"],
+    },
 }
 
 

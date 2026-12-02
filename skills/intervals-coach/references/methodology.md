@@ -92,6 +92,8 @@ Subjective fields (mood, motivation, fatigue, soreness, stress) on Intervals wel
 
 Days missed = the SICK / INJURED window, start to end inclusive. Pre-break load = the last full week before it in `coach_brief.load.last_completed_weeks`. This overrides `load.next_week_target` until the rebuild is done; say so.
 
+Three or more completed weeks with no load and no SICK / INJURED event are a break too (`returning.category: BREAK`, `logged: false`): days missed run from the day after the last loaded day, pre-break load is the last week with load before it. Ask what happened before planning; illness or injury adds its own limits.
+
 ```
 1-2 days:  resume the plan as written. Missed sessions are gone, not moved.
 3-7 days:  first week back at 67% of pre-break load, first 2 days easy (Z1-Z2)
@@ -130,4 +132,5 @@ POST_A_RECOVERY_LOAD_PCT: default (Martinez-Navarro 2021)
 HARD_SESSION_INTENSITY_FACTOR: default
 FTP_CHECK: default [twenty_min_factor sourced, change_pct derived] (Borszcz 2018, Borszcz 2019, Borszcz 2020, MacInnis 2019, Lillo-Bevia 2022, Allen & Coggan 2010)
 RETURN_FROM_BREAK: default (Coyle 1984, Mujika & Padilla 2000, IOC 2022, Eichner neck check)
+UNLOGGED_BREAK_ZERO_WEEKS_MIN: derived (Coyle 1984, Mujika & Padilla 2000)
 ```
