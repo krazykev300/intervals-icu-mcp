@@ -409,6 +409,78 @@ PARAMETER_SOURCES: dict[str, dict[str, Any]] = {
         "sets the first week back",
         "refs": ["coyle_1984", "mujika_padilla_2000"],
     },
+    "READINESS_BASELINE": {
+        "basis": "default",
+        "parts": {
+            "baseline_days": "default",
+            "hrv_trend_days": "sourced",
+            "hrv_trend_ms": "default",
+        },
+        "rationale": "The trend uses a one-week window, as rolling weekly ln(RMSSD) tracks "
+        "adaptation better than single days. The 60-day baseline is longer than the 7-10 "
+        "days the HRV-guided trials used (assessment R8); 1 ms between the first and last "
+        "third of the week is a coaching choice, not a smallest worthwhile change",
+        "refs": ["plews_2013", "kiviniemi_2007"],
+    },
+    "INTENSITY_BINS": {
+        "basis": "default",
+        "rationale": "Session bins by IF for compliance; the endurance / threshold edge is "
+        "HARD_SESSION_INTENSITY_FACTOR, 0.75 and 0.95 are coaching choices. No study "
+        "classifies sessions by IF",
+        "refs": [],
+    },
+    "HARD_SESSIONS_PER_WEEK": {
+        "basis": "default",
+        "rationale": "About 20% of 10-13 weekly sessions are hard in endurance athletes, "
+        "2-3 a week; 3 only in build or peak at 12+ hours, 1 in a recovery week, none "
+        "after an A-race. The 12-hour line is a coaching choice",
+        "refs": ["seiler_2010"],
+    },
+    "WEEKLY_TARGET_BAND": {
+        "basis": "default",
+        "rationale": "A +-10% band around the weekly target leaves room to schedule whole "
+        "sessions; the warning above 1.1 x the athlete's p90 week asks for available hours "
+        "first. Coaching choices, no study found",
+        "refs": [],
+    },
+    "BRIEF_WINDOWS_DAYS": {
+        "basis": "default",
+        "parts": {
+            "b_c_race_ahead": "derived",
+            "away_ahead": "default",
+            "return_after_end": "default",
+        },
+        "rationale": "B/C races within the two-week taper window change this week's plan; "
+        "away days use the same two-week planning horizon. A break drives the brief for "
+        "two weeks after it ends, longer rebuilds then follow the ramp cap",
+        "refs": ["bosquet_2007"],
+    },
+    "COMPLIANCE": {
+        "basis": "default",
+        "rationale": "Eight planned weeks cover two training blocks. Actual load averaging "
+        "15% over plan is flagged; set above the +-10% target band so normal scheduling "
+        "slack does not trip it. No study found",
+        "refs": [],
+    },
+    "SIXTY_MIN_FTP_GAP_PCT": {
+        "basis": "default",
+        "rationale": "Published 20m / 60m ratios near 1.11 put 0.95 x 20m about 5% above "
+        "60-minute power; a 10% gap is about twice that, so time at threshold is the "
+        "limiter",
+        "refs": ["macinnis_2019", "borszcz_2018"],
+    },
+    "SUBJECTIVE_EMPTY_DAYS": {
+        "basis": "default",
+        "rationale": "Two weeks with no mood, motivation, fatigue, soreness or stress "
+        "means the athlete is not logging them; a shorter gap is ordinary. No study found",
+        "refs": [],
+    },
+    "DURABILITY_BINS_KJ": {
+        "basis": "default",
+        "rationale": "1000 kJ steps from fresh to 3000 kJ cover most long rides. No "
+        "durability reference is checked into REFERENCES yet; candidate for replacement",
+        "refs": [],
+    },
 }
 
 

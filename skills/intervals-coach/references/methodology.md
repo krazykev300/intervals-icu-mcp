@@ -133,4 +133,13 @@ HARD_SESSION_INTENSITY_FACTOR: default
 FTP_CHECK: default [twenty_min_factor sourced, change_pct derived] (Borszcz 2018, Borszcz 2019, Borszcz 2020, MacInnis 2019, Lillo-Bevia 2022, Allen & Coggan 2010)
 RETURN_FROM_BREAK: default (Coyle 1984, Mujika & Padilla 2000, IOC 2022, Eichner neck check)
 UNLOGGED_BREAK_ZERO_WEEKS_MIN: derived (Coyle 1984, Mujika & Padilla 2000)
+READINESS_BASELINE: default [hrv_trend_days sourced] (Plews 2013, Kiviniemi 2007)
+INTENSITY_BINS: default
+HARD_SESSIONS_PER_WEEK: default (Seiler 2010)
+WEEKLY_TARGET_BAND: default
+BRIEF_WINDOWS_DAYS: default [b_c_race_ahead derived] (Bosquet 2007)
+COMPLIANCE: default
+SIXTY_MIN_FTP_GAP_PCT: default (MacInnis 2019, Borszcz 2018)
+SUBJECTIVE_EMPTY_DAYS: default
+DURABILITY_BINS_KJ: default
 ```

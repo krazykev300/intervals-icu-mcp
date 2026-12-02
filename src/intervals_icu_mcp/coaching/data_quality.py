@@ -13,8 +13,30 @@ _RIDE_TYPES = frozenset(
 )
 _RUN_TYPES = frozenset({"Run", "VirtualRun", "TrailRun"})
 _SWIM_TYPES = frozenset({"Swim", "OpenWaterSwim"})
-_POWER_DROPOUT_SAMPLES = 120
-_HR_DROPOUT_SAMPLES = 10
+
+# Sensor-sanity limits, not coaching numbers (backlog 8.10). They decide which
+# recordings the coach leaves out, not what it prescribes, so they have no
+# methodology source entry. Samples are seconds at Intervals' 1 Hz streams.
+SENSOR_LIMITS: dict[str, float] = {
+    # A zero run this long, bounded by real samples while the reference
+    # sensor (cadence, else power) stays active for this share of it.
+    "power_dropout_samples": 120,
+    "hr_dropout_samples": 10,
+    "dropout_reference_active_share": 0.8,
+    # Power above max(floor, multiple x FTP) is a spike.
+    "power_ceiling_w_floor": 2500,
+    "power_ceiling_ftp_multiple": 6,
+    # Heart rate above min(cap, max(max HR + margin, multiple x max HR)) is a spike.
+    "hr_ceiling_bpm_cap": 230,
+    "hr_ceiling_over_max_bpm": 15,
+    "hr_ceiling_max_hr_multiple": 1.1,
+    # Rides shorter than this are not flagged for missing power.
+    "ride_without_power_min_seconds": 600,
+}
+
+# Two activities with the same start minute and type are duplicates when these
+# also match after dividing by the step and rounding.
+DUPLICATE_ROUNDING: dict[str, float] = {"moving_time_s": 30, "distance_m": 100, "load": 5}
 
 
 def is_strava_stub(activity: ActivitySummary) -> bool:
@@ -50,18 +72,32 @@ def stream_sensor_issues(
     watts = _numeric_series(by_name.get("watts"))
     cadence = _numeric_series(by_name.get("cadence"))
     if watts:
-        if _has_bounded_dropout(watts, cadence, _POWER_DROPOUT_SAMPLES):
+        if _has_bounded_dropout(watts, cadence, int(SENSOR_LIMITS["power_dropout_samples"])):
             issues.append("power_dropout")
-        power_ceiling = max(2500.0, float(ftp or 0) * 6)
+        power_ceiling = max(
+            SENSOR_LIMITS["power_ceiling_w_floor"],
+            float(ftp or 0) * SENSOR_LIMITS["power_ceiling_ftp_multiple"],
+        )
         if max(watts) > power_ceiling:
             issues.append("power_spike")
 
     heartrate = _numeric_series(by_name.get("heartrate"))
     if heartrate:
         hr_reference = cadence if cadence else watts
-        if _has_bounded_dropout(heartrate, hr_reference, _HR_DROPOUT_SAMPLES):
+        if _has_bounded_dropout(heartrate, hr_reference, int(SENSOR_LIMITS["hr_dropout_samples"])):
             issues.append("heart_rate_dropout")
-        hr_ceiling = min(230.0, max(float(max_hr + 15), float(max_hr) * 1.1)) if max_hr else 230.0
+        hr_cap = SENSOR_LIMITS["hr_ceiling_bpm_cap"]
+        hr_ceiling = (
+            min(
+                hr_cap,
+                max(
+                    float(max_hr) + SENSOR_LIMITS["hr_ceiling_over_max_bpm"],
+                    float(max_hr) * SENSOR_LIMITS["hr_ceiling_max_hr_multiple"],
+                ),
+            )
+            if max_hr
+            else hr_cap
+        )
         if max(heartrate) > hr_ceiling:
             issues.append("heart_rate_spike")
 
@@ -110,7 +146,7 @@ def data_quality_report(
         if powered_athlete
         and activity.type in _RIDE_TYPES
         and not is_strava_stub(activity)
-        and (activity.moving_time or 0) >= 600
+        and (activity.moving_time or 0) >= SENSOR_LIMITS["ride_without_power_min_seconds"]
         and activity.average_watts is None
         and activity.normalized_power is None
     )
@@ -211,7 +247,10 @@ def _has_bounded_dropout(
             continue
         run_length = index - start
         active_reference = sum(1 for value in reference[start:index] if value > 0)
-        if run_length >= minimum_samples and active_reference / run_length >= 0.8:
+        if (
+            run_length >= minimum_samples
+            and active_reference / run_length >= SENSOR_LIMITS["dropout_reference_active_share"]
+        ):
             return True
     return False
 
@@ -258,9 +297,9 @@ def _duplicate_ids(activities: list[ActivitySummary]) -> list[str]:
         signature = (
             started.isoformat(),
             activity.type,
-            round((activity.moving_time or 0) / 30),
-            round((activity.distance or 0) / 100),
-            round((activity.icu_training_load or 0) / 5),
+            round((activity.moving_time or 0) / DUPLICATE_ROUNDING["moving_time_s"]),
+            round((activity.distance or 0) / DUPLICATE_ROUNDING["distance_m"]),
+            round((activity.icu_training_load or 0) / DUPLICATE_ROUNDING["load"]),
         )
         groups[signature].append(activity.id)
     duplicates: list[str] = []
