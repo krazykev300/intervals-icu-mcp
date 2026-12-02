@@ -9,9 +9,15 @@ from typing import Any
 
 from ..models import ActivitySummary, CurveData, Event, SportSettings, Wellness
 from .methodology import (
+    COMPLIANCE,
+    DURABILITY_BINS_KJ,
     FTP_CHECK,
+    INTENSITY_BINS,
     PHASE_FROM_A_RACE,
+    READINESS_BASELINE,
     READINESS_THRESHOLDS,
+    SIXTY_MIN_FTP_GAP_PCT,
+    SUBJECTIVE_EMPTY_DAYS,
     TSB_EXCURSION_THRESHOLD,
     TSB_RECOVERED_THRESHOLD,
 )
@@ -24,15 +30,8 @@ KEY_POWER_DURATIONS: tuple[tuple[int, str], ...] = (
     (1200, "20m"),
     (3600, "60m"),
 )
-DURABILITY_BINS_KJ = (0, 1000, 2000, 3000)
 DURABILITY_WINDOWS_S = (300, 1200)
-INTENSITY_BINS = (
-    ("recovery", 0.0, 0.75),
-    ("endurance", 0.75, 0.85),
-    ("threshold", 0.85, 0.95),
-    ("vo2", 0.95, 10.0),
-)
-COMPLIANCE_WEEKS = 8
+COMPLIANCE_WEEKS = int(COMPLIANCE["weeks"])
 SUBJECTIVE_FIELDS = ("mood", "motivation", "fatigue", "soreness", "stress")
 
 
@@ -670,7 +669,7 @@ def compliance_block(
     flags: list[str] = []
     ratios = [float(w["ratio"]) for w in weeks if "ratio" in w]
     mean_ratio = _mean(ratios)
-    if mean_ratio is not None and mean_ratio > 1.15:
+    if mean_ratio is not None and mean_ratio > COMPLIANCE["load_over_plan_ratio"]:
         flags.append("actual_load_averages_above_planned")
 
     planned_weeks = [w for w in weeks if w["sessions_planned"] > 0][-COMPLIANCE_WEEKS:]
@@ -718,7 +717,7 @@ def readiness_block(records: list[Wellness], today: date) -> dict[str, Any]:
         }
 
     today_record = by_date.get(today)
-    window_start = today - timedelta(days=60)
+    window_start = today - timedelta(days=READINESS_BASELINE["baseline_days"])
     baseline_records = [r for d, r in by_date.items() if window_start <= d <= today]
 
     hrv_values = [float(r.hrv) for r in baseline_records if r.hrv is not None]
@@ -860,7 +859,8 @@ def _consecutive_rhr_above(
 
 
 def _hrv_trend(by_date: dict[date, Wellness], today: date) -> str:
-    window = [d for d in sorted(by_date) if today - timedelta(days=6) <= d <= today]
+    trend_days = READINESS_BASELINE["hrv_trend_days"] - 1
+    window = [d for d in sorted(by_date) if today - timedelta(days=trend_days) <= d <= today]
     values: list[float] = []
     for day in window:
         hrv = by_date[day].hrv
@@ -870,9 +870,9 @@ def _hrv_trend(by_date: dict[date, Wellness], today: date) -> str:
         return "stable"
     first = statistics.fmean(values[: max(1, len(values) // 3)])
     last = statistics.fmean(values[-max(1, len(values) // 3) :])
-    if last - first > 1.0:
+    if last - first > READINESS_BASELINE["hrv_trend_ms"]:
         return "rising"
-    if first - last > 1.0:
+    if first - last > READINESS_BASELINE["hrv_trend_ms"]:
         return "falling"
     return "stable"
 
@@ -918,7 +918,9 @@ def _readiness_state(
     return "amber", "mixed or partial signals"
 
 
-def empty_subjective_days(records: list[Wellness], today: date, window: int = 14) -> int:
+def empty_subjective_days(
+    records: list[Wellness], today: date, window: int = SUBJECTIVE_EMPTY_DAYS
+) -> int:
     """How many of the last `window` days have no subjective wellness fields."""
     by_date = {parse_iso_date(r.id): r for r in records}
     empty = 0
@@ -948,7 +950,7 @@ def derived_flags(
             break
     if ftp and hour and ftp > 0:
         gap_pct = round((ftp - hour) / ftp * 100, 1)
-        if gap_pct >= 10:
+        if gap_pct >= SIXTY_MIN_FTP_GAP_PCT:
             flags.append(
                 f"60m_to_ftp_gap: {hour}w vs {ftp}w ({gap_pct}%) — limiter is "
                 "time-at-threshold, not aerobic volume; FTP verdict is analysis.ftp_check"
@@ -1019,13 +1021,14 @@ def gaps(
                 ),
             }
         )
-    if subjective_empty_days is not None and subjective_empty_days >= 14:
+    if subjective_empty_days is not None and subjective_empty_days >= SUBJECTIVE_EMPTY_DAYS:
         items.append(
             {
                 "field": "readiness.subjective",
                 "severity": "medium",
                 "message": (
-                    f"Wellness subjective fields empty for {subjective_empty_days} of last 14 days."
+                    f"Wellness subjective fields empty for {subjective_empty_days} of last "
+                    f"{SUBJECTIVE_EMPTY_DAYS} days."
                 ),
                 "prompt": "Log mood/motivation/fatigue/soreness/stress via icu_update_wellness.",
             }

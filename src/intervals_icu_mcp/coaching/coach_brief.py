@@ -15,9 +15,11 @@ from typing import Any, cast
 from ..models import ActivitySummary, Event
 from .athlete_state_compute import parse_iso_date
 from .methodology import (
+    BRIEF_WINDOWS_DAYS,
     CTL_WEEK_GAIN_FACTOR,
     DISTRIBUTION_MODELS,
     HARD_SESSION_INTENSITY_FACTOR,
+    HARD_SESSIONS_PER_WEEK,
     KB_VERSION,
     LONG_RUN_SPIKE,
     POST_A_RECOVERY_LOAD_PCT,
@@ -29,13 +31,14 @@ from .methodology import (
     TAPER_WEEK_LOAD_PCT,
     TSB_EXCURSION_THRESHOLD,
     UNLOGGED_BREAK_ZERO_WEEKS_MIN,
+    WEEKLY_TARGET_BAND,
 )
 
 _TIERS = ("conservative", "standard", "aggressive")
 _AWAY_CATEGORIES = ("HOLIDAY", "SICK", "INJURED")
-_AWAY_WINDOW_DAYS = 14
+_AWAY_WINDOW_DAYS = BRIEF_WINDOWS_DAYS["away_ahead"]
 _BREAK_CATEGORIES = ("SICK", "INJURED")
-_RETURN_LOOKBACK_DAYS = 14
+_RETURN_LOOKBACK_DAYS = BRIEF_WINDOWS_DAYS["return_after_end"]
 # A "Focus: ..." NOTE with no end date stops the A-race question for this long.
 FOCUS_NOTE_DAYS = 120
 FOCUS_PREFIX = "focus:"
@@ -136,13 +139,14 @@ def select_distribution(median_weekly_hours: float | None, phase: str | None) ->
 
 
 def _hard_sessions(phase: str | None, recovery_week: bool, hours: float | None) -> int:
+    rule = HARD_SESSIONS_PER_WEEK
     if phase == "recovery":
-        return 0
+        return int(rule["post_a_recovery"])
     if recovery_week:
-        return 1
-    if phase in ("build", "peak") and hours is not None and hours >= 12:
-        return 3
-    return 2
+        return int(rule["recovery_week"])
+    if phase in ("build", "peak") and hours is not None and hours >= rule["high_volume_hours_min"]:
+        return int(rule["high_volume"])
+    return int(rule["default"])
 
 
 def _a_race(
@@ -548,7 +552,9 @@ def build_coach_brief(
         }
         for e in events
         if e.category in ("RACE_B", "RACE_C")
-        and 0 <= (parse_iso_date(e.start_date_local) - today).days <= 14
+        and 0
+        <= (parse_iso_date(e.start_date_local) - today).days
+        <= BRIEF_WINDOWS_DAYS["b_c_race_ahead"]
     ]
     if b_c_soon:
         brief["phase"]["b_c_races_within_14d"] = b_c_soon
@@ -631,12 +637,15 @@ def build_coach_brief(
     if target is not None:
         load["next_week_target"] = {
             "load": target,
-            "range": [round(target * 0.9), round(target * 1.1)],
+            "range": [
+                round(target * WEEKLY_TARGET_BAND["range_low"]),
+                round(target * WEEKLY_TARGET_BAND["range_high"]),
+            ],
             "basis": basis,
         }
         load_block: dict[str, Any] = constraints.get("typical_weekly_load") or {}
         ceiling: float | None = load_block.get("p90")
-        if ceiling and target > ceiling * 1.1:
+        if ceiling and target > ceiling * WEEKLY_TARGET_BAND["p90_warning_ratio"]:
             load["next_week_target"]["warning"] = (
                 f"above this athlete's p90 week ({ceiling:g}); confirm available hours first"
             )

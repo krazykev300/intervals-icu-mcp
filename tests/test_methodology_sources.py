@@ -70,3 +70,17 @@ def test_methodology_text_lists_every_parameter():
     section = methodology.METHODOLOGY_SPEC.split("## Where these numbers come from", 1)[1]
     for name, entry in PARAMETER_SOURCES.items():
         assert f"{name}: {entry['basis']}" in section
+
+
+def test_coaching_modules_use_the_methodology_tables():
+    """Backlog 8.10: thresholds moved out of code stay single-sourced."""
+    from intervals_icu_mcp.coaching import athlete_state_compute, coach_brief
+
+    assert athlete_state_compute.INTENSITY_BINS is methodology.INTENSITY_BINS
+    assert athlete_state_compute.DURABILITY_BINS_KJ is methodology.DURABILITY_BINS_KJ
+    assert athlete_state_compute.COMPLIANCE_WEEKS == methodology.COMPLIANCE["weeks"]
+    edges = {low for _name, low, _high in methodology.INTENSITY_BINS}
+    assert methodology.HARD_SESSION_INTENSITY_FACTOR in edges
+    windows = methodology.BRIEF_WINDOWS_DAYS
+    assert coach_brief._AWAY_WINDOW_DAYS == windows["away_ahead"]  # pyright: ignore[reportPrivateUsage]
+    assert coach_brief._RETURN_LOOKBACK_DAYS == windows["return_after_end"]  # pyright: ignore[reportPrivateUsage]

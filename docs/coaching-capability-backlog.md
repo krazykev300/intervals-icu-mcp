@@ -756,7 +756,7 @@ runs-only long-run flag. Rules are in CLAUDE.md under "Coaching numbers are
 data-driven". Not checked against a live athlete. Open follow-ups: 8.8, 8.10,
 3.18.
 
-### 8.10 Move the remaining inline thresholds into methodology [now, M]
+### 8.10 Move the remaining inline thresholds into methodology [done, M]
 
 #22 listed numbers that still live in code instead of `methodology.py`, so they
 have no source entry. Move each into a named constant with a `sources.py`
@@ -773,6 +773,20 @@ entry, or decide it is a sensor-sanity limit that belongs in its own table.
 - `data_quality.py`: dropout lengths, power and heart-rate ceilings, the
   600 s minimum ride, the 0.8 active share and the dedupe rounding. These are
   likely sensor-sanity limits rather than coaching numbers.
+
+**Done:** values unchanged. `methodology.py` gains `HARD_SESSIONS_PER_WEEK`,
+`WEEKLY_TARGET_BAND`, `BRIEF_WINDOWS_DAYS` (B/C race, away and return windows),
+`INTENSITY_BINS` (its 0.85 edge is now `HARD_SESSION_INTENSITY_FACTOR`),
+`READINESS_BASELINE` (60-day baseline, 7-day and 1 ms HRV trend), `COMPLIANCE`
+(8 weeks, 1.15 flag), `SIXTY_MIN_FTP_GAP_PCT`, `SUBJECTIVE_EMPTY_DAYS` and
+`DURABILITY_BINS_KJ`, each with a `sources.py` entry. Only the HRV trend
+window, the B/C race window, the hard-session count and the 60m gap cite
+existing references; the rest are `default` with no study found, which makes
+them candidates for replacement. `DURABILITY_BINS_KJ` needs a durability
+reference read into `REFERENCES`. The `data_quality.py` limits are
+sensor-sanity limits: they moved to `SENSOR_LIMITS` and `DUPLICATE_ROUNDING` in
+that module, with no source entries. The ramp reference window (last three
+weeks) and the recovery-week lookback in `coach_brief.py` are still inline.
 
 ### 8.11 Own hostname or domain for the coach server [next, S]
 
