@@ -141,6 +141,21 @@ def list_identities(config: ICUConfig | None = None) -> list[Identity]:
     return [row for row in found if row.link_token and row.api_key and row.athlete_id]
 
 
+def foreign_key_identities(config: ICUConfig | None = None) -> list[str]:
+    """Identities holding a personal API key for an athlete other than the host's.
+
+    Intervals.icu's API terms (3.1, 8.2) let a personal key serve only its
+    owner; other athletes should sign in with Intervals.icu (OAuth).
+    """
+    cfg = config or load_config()
+    host = cfg.intervals_icu_athlete_id.strip()
+    rows = list_identities(cfg)
+    if not host:
+        ids = {row.athlete_id for row in rows}
+        return [row.name for row in rows] if len(ids) > 1 else []
+    return [row.name for row in rows if row.athlete_id != host]
+
+
 def lookup_identity(token: str, config: ICUConfig | None = None) -> Identity | None:
     """Constant-time match of `token` against configured identities."""
     if not token:

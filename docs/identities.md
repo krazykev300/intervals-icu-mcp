@@ -100,6 +100,14 @@ That token maps to the `.env` API key.
 Each Claude (or Cursor) connector is configured with **one** bearer, so it is
 one Intervals account. The process is shared.
 
+**Personal API keys are for their owner only.** Intervals.icu's API terms
+(3.1, 8.2) say an app used by more than one athlete must use OAuth, not collect
+personal API keys. Use several identities for your own account (one link token
+per client, say), and put other athletes on
+[Sign in with Intervals.icu](#sign-in-with-intervalsicu-oauth). The HTTP server
+prints a warning at startup for any identity whose athlete id is not
+`INTERVALS_ICU_ATHLETE_ID`.
+
 See `deploy/identities.json.example`.
 
 ## Why another MCP cannot “log you in” at request time
@@ -158,7 +166,8 @@ on Intervals.icu, and are in. Nobody pastes a key or a token.
 registration, shows a consent page, and sends the athlete to Intervals.icu to
 approve. Their Intervals.icu access token is stored encrypted on the host;
 Claude gets a token from this server instead. On every request the server asks
-Intervals.icu who the token belongs to (`GET /athlete/0`, cached 5 minutes) and
+Intervals.icu who the token belongs to (`GET /athlete/0`, cached 5 minutes; a 401 from Intervals.icu on any call drops
+the cache entry at once, so a disconnected athlete is cut off on the next request) and
 calls the API with that athlete's bearer token. The host API key is never used
 for them.
 
@@ -180,6 +189,7 @@ non-Claude clients need no change.
 | `INTERVALS_ICU_OAUTH_JWT_KEY` | Optional signing/encryption key (`openssl rand -hex 32`); defaults to one derived from the client secret |
 | `INTERVALS_ICU_OAUTH_ISSUER_URL` | Optional; defaults to the base URL |
 | `INTERVALS_ICU_OAUTH_CLIENT_REDIRECT_URIS` | Optional; defaults to Claude's callbacks |
+| `INTERVALS_ICU_PRIVACY_URL` | Privacy notice linked from the consent page; defaults to this repo's `docs/privacy.md`. Point it at your own notice if you run a separate app |
 
 OAuth is on only when the client id, secret and base URL are all set.
 
@@ -190,6 +200,14 @@ App page in Intervals.icu (exact match, no wildcards).
 `ACTIVITY:WRITE,WELLNESS:WRITE,CALENDAR:WRITE,LIBRARY:READ,SETTINGS:READ`.
 `full` adds `LIBRARY:WRITE` and `SETTINGS:WRITE`. A call the sign-in did not
 grant returns "this Intervals.icu sign-in did not grant access".
+
+**API terms.** Intervals.icu's [API terms](https://www.intervals.icu/api-terms/)
+apply to the registered app. In short: publish a privacy notice and contact
+route (`docs/privacy.md`; keep the app's description and contact details on the
+Manage App page current), request only the scopes you use, keep the client
+secret and the state directory out of git, report a suspected breach to
+support@intervals.icu within 24 hours where possible, and back off on HTTP 429
+(the client retries a short `Retry-After` up to twice, then reports the wait).
 
 **Removing someone.** Take their id off the allowlist and restart the
 service. They can also disconnect the app in Intervals.icu under Settings →

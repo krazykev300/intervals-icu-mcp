@@ -143,6 +143,24 @@ class TestTokenVerifier:
         await verifier.verify_token(FRIEND["oauth"])
         assert respx_mock.calls.call_count == 1
 
+    async def test_rejected_token_is_forgotten_at_once(self, respx_mock):
+        """A 401 on a tool call (athlete disconnected the app) drops the cached sign-in."""
+        _athlete_api(respx_mock)
+        verifier = IntervalsTokenVerifier(allowed=frozenset({FRIEND["athlete"]}))
+        assert await verifier.verify_token(FRIEND["oauth"]) is not None
+        respx_mock.get(f"{oauth.API_BASE_URL}/athlete/{FRIEND['athlete']}/gear").mock(
+            return_value=Response(401, json={})
+        )
+        cfg = ICUConfig(
+            intervals_icu_athlete_id=FRIEND["athlete"], intervals_icu_access_token=FRIEND["oauth"]
+        )
+        async with ICUClient(cfg) as client:
+            with pytest.raises(ICUAPIError, match="no longer valid"):
+                await client._request("GET", f"/athlete/{FRIEND['athlete']}/gear")  # pyright: ignore[reportPrivateUsage]
+        before = respx_mock.calls.call_count
+        await verifier.verify_token(FRIEND["oauth"])
+        assert respx_mock.calls.call_count == before + 1
+
 
 class TestProviderTokens:
     async def test_link_token_still_authenticates(self, tmp_path, monkeypatch):

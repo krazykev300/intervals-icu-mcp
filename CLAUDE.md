@@ -260,7 +260,7 @@ Follow SemVer with the narrowed contract defined in the CHANGELOG header. **Majo
 
 Running list of deferred breaking cleanups (do together in the next major; keep this list current as more are found):
 
-- _(empty — the accumulated items were drained in 5.0.0: create/bulk field-name unification, the no-op gear params, and the synthesized curve zone blocks. Add new entries here as they are found.)_
+- Refuse to start the HTTP server when a link-token identity holds a personal API key for an athlete other than `INTERVALS_ICU_ATHLETE_ID` (Intervals.icu API terms 3.1 / 8.2: multi-athlete apps use OAuth). Today `identity.foreign_key_identities()` only prints a startup warning; turning it into an error changes identities-file semantics.
 
 ## Important Files
 

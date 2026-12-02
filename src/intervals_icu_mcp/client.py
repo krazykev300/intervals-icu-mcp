@@ -1,5 +1,8 @@
 """Async HTTP client for Intervals.icu API."""
 
+import asyncio
+import time
+from email.utils import mktime_tz, parsedate_tz
 from typing import Any, cast
 
 import httpx
@@ -41,10 +44,32 @@ class ICUAPIError(Exception):
         super().__init__(self.message)
 
 
+def retry_after_seconds(response: httpx.Response) -> float | None:
+    """Seconds the server asked us to wait (`Retry-After`), if it said."""
+    value = response.headers.get("Retry-After", "").strip()
+    if not value:
+        return None
+    try:
+        return max(0.0, float(value))
+    except ValueError:
+        pass
+    parsed = parsedate_tz(value)  # HTTP-date form
+    if parsed is None:
+        return None
+    return max(0.0, mktime_tz(parsed) - time.time())
+
+
 class ICUClient:
     """Async HTTP client for Intervals.icu API with automatic error handling."""
 
     BASE_URL = "https://intervals.icu/api/v1"
+
+    # Intervals.icu API terms (9.2): back off on HTTP 429 and obey Retry-After.
+    # A short wait is retried here; a longer one is reported to the caller
+    # rather than holding the tool call open.
+    RATE_LIMIT_RETRIES = 2
+    RATE_LIMIT_DEFAULT_WAIT_SECONDS = 2.0
+    RATE_LIMIT_MAX_WAIT_SECONDS = 10.0
 
     def __init__(self, config: ICUConfig):
         """Initialize the Intervals.icu API client.
@@ -108,9 +133,30 @@ class ICUClient:
 
         try:
             response = await self._client.request(method, endpoint, **kwargs)
+            attempt = 0
+            while response.status_code == 429 and attempt < self.RATE_LIMIT_RETRIES:
+                wait = retry_after_seconds(response)
+                if wait is None:
+                    wait = self.RATE_LIMIT_DEFAULT_WAIT_SECONDS * (2**attempt)
+                if wait > self.RATE_LIMIT_MAX_WAIT_SECONDS:
+                    break
+                await asyncio.sleep(wait)
+                attempt += 1
+                response = await self._client.request(method, endpoint, **kwargs)
 
             # Handle specific error codes
             if response.status_code == 401:
+                if self.config.intervals_icu_access_token:
+                    # The athlete revoked this app or the token expired: stop
+                    # trusting the cached sign-in so the next request re-checks.
+                    from .oauth import forget_token
+
+                    forget_token(self.config.intervals_icu_access_token)
+                    raise ICUAPIError(
+                        "Unauthorized. This Intervals.icu sign-in is no longer valid "
+                        "(the app may have been disconnected). Reconnect the connector.",
+                        401,
+                    )
                 raise ICUAPIError("Unauthorized. Check your API key and athlete ID.", 401)
 
             if response.status_code == 403 and self.config.intervals_icu_access_token:
@@ -124,7 +170,13 @@ class ICUClient:
                 raise ICUAPIError("Resource not found.", 404)
 
             if response.status_code == 429:
-                raise ICUAPIError("Rate limit exceeded. Please try again later.", 429)
+                wait = retry_after_seconds(response)
+                hint = f" Retry after about {round(wait)} seconds." if wait else ""
+                raise ICUAPIError(
+                    "Intervals.icu rate limit reached. Do not retry straight away; "
+                    f"wait and try again later.{hint}",
+                    429,
+                )
 
             response.raise_for_status()
             return response

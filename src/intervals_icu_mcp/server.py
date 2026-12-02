@@ -23,7 +23,14 @@ _CONFIG = load_config()
 # that honor MCP server instructions (Claude.ai / iOS) follow the playbook
 # without the user pasting a kickoff prompt. `auth` is "Sign in with
 # Intervals.icu" for the HTTP transport, or None when it is not configured.
-mcp = FastMCP("intervals_icu_mcp", instructions=SERVER_INSTRUCTIONS, auth=build_auth(_CONFIG))
+# `website_url` links the server name on the sign-in consent page to the privacy
+# notice, so athletes see what is accessed and why before they approve.
+mcp = FastMCP(
+    "intervals_icu_mcp",
+    instructions=SERVER_INSTRUCTIONS,
+    auth=build_auth(_CONFIG),
+    website_url=_CONFIG.intervals_icu_privacy_url.strip() or None,
+)
 
 # Register middleware
 from .middleware import ConfigMiddleware
@@ -1261,7 +1268,7 @@ def main() -> None:
     if args.path is not None:
         kwargs["path"] = args.path
     from .http_auth import starlette_middleware
-    from .identity import http_auth_required, list_identities
+    from .identity import foreign_key_identities, http_auth_required, list_identities
     from .oauth import oauth_enabled as _oauth_enabled
 
     kwargs["middleware"] = starlette_middleware(oauth=_oauth_enabled(_CONFIG))
@@ -1277,6 +1284,15 @@ def main() -> None:
         f"identities={len(list_identities())}, intervals_sign_in={sign_in}",
         file=sys.stderr,
     )
+    foreign = foreign_key_identities(_CONFIG)
+    if foreign:
+        print(
+            "WARNING: link-token identities "
+            f"{', '.join(foreign)} use a personal API key for another athlete. "
+            "Intervals.icu API terms (3.1) require multi-athlete apps to use OAuth: "
+            "have those athletes sign in with Intervals.icu instead. See docs/identities.md.",
+            file=sys.stderr,
+        )
     mcp.run(transport=args.transport, **kwargs)
 
 
