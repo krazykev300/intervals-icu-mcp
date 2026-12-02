@@ -1250,6 +1250,10 @@ def _emit_startup_log() -> None:
 
 def main() -> None:
     """Main entry point for the Intervals.icu MCP server."""
+    if sys.argv[1:2] == ["admin"]:
+        from .admin import main as admin_main
+
+        sys.exit(admin_main(sys.argv[2:]))
     args = _parse_args()
     _emit_startup_log()
 

@@ -183,6 +183,22 @@ non-Claude clients need no change.
 
 OAuth is on only when the client id, secret and base URL are all set.
 
+**Set the secret with the admin command**, on the host, as the user the
+service runs as:
+
+```bash
+uv run intervals-icu-mcp admin set-oauth --client-id <client id>
+```
+
+It finds the `.env` from the `EnvironmentFile` of `intervals-icu.service`
+exactly (`--unit` for another name, `--env-file PATH` where there is no
+systemd), asks for the secret only at a hidden prompt, and refuses a value
+that is not 32 hex characters, the same value pasted more than once, or the
+secret already set. It never prints the secret, only a `sha256:` fingerprint,
+and writes the file mode 600. Restart the service afterwards. Without
+`INTERVALS_ICU_OAUTH_JWT_KEY`, changing the secret also changes the sign-in
+storage key, so every athlete reconnects; the command says so.
+
 **Register the redirect URL** `<base URL>/auth/callback` on the app's Manage
 App page in Intervals.icu (exact match, no wildcards).
 
