@@ -9,7 +9,7 @@ from typing import Any
 
 from .sources import render_sources_section
 
-KB_VERSION = "1.4.0"
+KB_VERSION = "1.5.0"
 
 # Days-out from the nearest RACE_A (or days after it for recovery).
 PHASE_FROM_A_RACE: dict[str, dict[str, int]] = {
@@ -141,7 +141,8 @@ SIXTY_MIN_FTP_GAP_PCT = 10.0
 SUBJECTIVE_EMPTY_DAYS = 14
 
 # Durability (include=durability): best 5 and 20 minute power after this much
-# work (kJ) has been done in the ride.
+# work (kJ) has been done in the ride. The 1000-3000 kJ bins of Leo et al. 2021;
+# later studies bin by kJ/kg and weigh the intensity of the work (backlog 8.14).
 DURABILITY_BINS_KJ: tuple[int, ...] = (0, 1000, 2000, 3000)
 
 # FTP check: one server verdict on the configured Ride FTP.

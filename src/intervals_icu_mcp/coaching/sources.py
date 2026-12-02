@@ -121,7 +121,8 @@ REFERENCES: dict[str, dict[str, str]] = {
         "citation": "Javaloyes A et al. Int J Sports Physiol Perform 2019;14(1):23-32, "
         "PMID 29809080",
         "finding": "HRV-guided cyclists improved 40-minute power and VT2 power, the fixed "
-        "plan did not; no significant difference between groups; 17 cyclists",
+        "plan did not; no significant difference between groups; 17 cyclists, resting HRV "
+        "set over 4 baseline weeks",
         "status": "confirmed",
     },
     "kiviniemi_2007": {
@@ -129,6 +130,14 @@ REFERENCES: dict[str, dict[str, str]] = {
         "citation": "Kiviniemi AM et al. Eur J Appl Physiol 2007;101(6):743-751, PMID 17849143",
         "finding": "Hard sessions unless HRV fell below the 10-day mean minus 1 SD (or fell "
         "2 days running); guided group gained more maximal running speed",
+        "status": "confirmed",
+    },
+    "leo_2021": {
+        "short": "Leo 2021",
+        "citation": "Leo P et al. Int J Sports Physiol Perform 2021;16(8):1089-1095, PMID 33789246",
+        "finding": "Professionals held higher relative power than U23 riders after 1000-3000 kJ "
+        "of total work; power after 1000-3000 kJ proposed to judge readiness for the pro "
+        "ranks; 17 cyclists, a five-day stage race",
         "status": "confirmed",
     },
     "lillo_bevia_2022": {
@@ -146,12 +155,28 @@ REFERENCES: dict[str, dict[str, str]] = {
         "20-minute test typical error 4.6 W; 8 trained cyclists",
         "status": "confirmed",
     },
+    "manresa_rocamora_2021": {
+        "short": "Manresa-Rocamora 2021",
+        "citation": "Manresa-Rocamora A et al. Int J Environ Res Public Health "
+        "2021;18(19):10299, PMID 34639599",
+        "finding": "HRV-guided training raised vagal HRV more than predefined training "
+        "(SMD 0.50); fitness gains small and not significant; how to set the baseline and "
+        "fixed vs rolling averages need further study. Meta-analysis",
+        "status": "confirmed",
+    },
     "martinez_navarro_2021": {
         "short": "Martinez-Navarro 2021",
         "citation": "Martinez-Navarro I et al. Eur J Sport Sci 2021;21(12):1668-1674, "
         "PMID 33251988",
         "finding": "Three 40-minute moderate sessions from 48 h after a marathon did not "
         "slow muscle-damage recovery and sped neuromuscular recovery vs rest; 64 runners",
+        "status": "confirmed",
+    },
+    "mateo_march_2025": {
+        "short": "Mateo-March 2025",
+        "citation": "Mateo-March M et al. J Sci Med Sport 2025;28(8):661-665, PMID 40148210",
+        "finding": "Record power profile fell after more than 10 kJ/kg of accumulated work, "
+        "not below; women decayed more after 20 kJ/kg; 84 professional cyclists",
         "status": "confirmed",
     },
     "mujika_padilla_2000": {
@@ -195,6 +220,14 @@ REFERENCES: dict[str, dict[str, str]] = {
         "13 studies, 348 athletes",
         "finding": "No overall difference polarized vs pyramidal; recreational athletes "
         "gained more VO2max on pyramidal, competitive athletes on polarized",
+        "status": "confirmed",
+    },
+    "sanchez_jimenez_2025": {
+        "short": "Sanchez-Jimenez 2025",
+        "citation": "Sanchez-Jimenez JL et al. Eur J Appl Physiol 2026;126(1):163-179, "
+        "PMID 40613880",
+        "finding": "Power fell 10-20% after 2.5-15 kJ/kg of high-intensity work, less after as "
+        "much or more low-intensity work; kJ alone ignores intensity. 21 studies",
         "status": "confirmed",
     },
     "schwellnus_2022": {
@@ -263,7 +296,7 @@ PARAMETER_SOURCES: dict[str, dict[str, Any]] = {
         "basis": "default",
         "rationale": "Trials swapped hard days when HRV fell below the 10-day mean - 1 SD "
         "or left the smallest worthwhile change; amber at -0.5 SD swaps earlier, red at "
-        "-1.5 SD later. Those trials used 7-10 day baselines, this uses 60 days and one "
+        "-1.5 SD later. Those trials used 10-day to 4-week baselines, this uses 60 days and one "
         "day's z (assessment R8). Sleep debt 2 h against the athlete's mean puts most "
         "athletes near the 6 h line where performance fell. RHR cut-offs have no trial",
         "refs": [
@@ -417,10 +450,11 @@ PARAMETER_SOURCES: dict[str, dict[str, Any]] = {
             "hrv_trend_ms": "default",
         },
         "rationale": "The trend uses a one-week window, as rolling weekly ln(RMSSD) tracks "
-        "adaptation better than single days. The 60-day baseline is longer than the 7-10 "
-        "days the HRV-guided trials used (assessment R8); 1 ms between the first and last "
-        "third of the week is a coaching choice, not a smallest worthwhile change",
-        "refs": ["plews_2013", "kiviniemi_2007"],
+        "adaptation better than single days. Trials set the baseline over 10 days to 4 weeks "
+        "and a meta-analysis found the best baseline method not established; 60 days is "
+        "longer than any trial. Trials compare a 7-day ln(RMSSD) mean with 0.5 SD, not "
+        "1 ms of raw RMSSD; both wait for the R8 readiness rework",
+        "refs": ["plews_2013", "kiviniemi_2007", "javaloyes_2019", "manresa_rocamora_2021"],
     },
     "INTENSITY_BINS": {
         "basis": "default",
@@ -476,10 +510,12 @@ PARAMETER_SOURCES: dict[str, dict[str, Any]] = {
         "refs": [],
     },
     "DURABILITY_BINS_KJ": {
-        "basis": "default",
-        "rationale": "1000 kJ steps from fresh to 3000 kJ cover most long rides. No "
-        "durability reference is checked into REFERENCES yet; candidate for replacement",
-        "refs": [],
+        "basis": "sourced",
+        "rationale": "Power after 1000, 2000 and 3000 kJ of total work is the profile that "
+        "separated professionals from U23 riders. Larger later studies bin by kJ/kg (no "
+        "decline below 10 kJ/kg) and find the intensity of the prior work matters more than "
+        "its kJ, so these bins describe a ride, they do not mark fatigue",
+        "refs": ["leo_2021", "mateo_march_2025", "sanchez_jimenez_2025"],
     },
 }
 

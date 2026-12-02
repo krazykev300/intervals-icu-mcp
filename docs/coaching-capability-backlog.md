@@ -849,7 +849,9 @@ checked before anything is written; output and errors show a `sha256:`
 fingerprint, never the value. The file is replaced atomically, mode 600, owner
 kept. It also warns that a rotation signs every athlete out while
 `INTERVALS_ICU_OAUTH_JWT_KEY` is unset (the storage key is derived from the
-secret). Not checked live: a run on the host against the real unit.
+secret). Checked live on the host: it found `intervals-icu.service` and its
+`.env`, and refused the secret already set. Not yet run live: a rotation that
+writes the file.
 
 ### 8.14 Evidence for the 8.10 defaults [now, M]
 
@@ -882,6 +884,25 @@ Order: `DURABILITY_BINS_KJ` first (no reference), then the readiness pair
 (they gate today's call), then the rest. Touches `coaching/methodology.py`,
 `coaching/sources.py` and `docs/coaching-architecture-assessment.md`; one
 lane, since `sources.py` is a single registry.
+
+**Done so far:** read through PubMed (E-utilities abstracts) before citing.
+- `DURABILITY_BINS_KJ`: now `sourced`. Leo et al. 2021 (PMID 33789246) used
+  exactly these 1000-3000 kJ bins. Also cited: Mateo-March et al. 2025
+  (PMID 40148210, 84 professionals, binned by kJ/kg, no decline below
+  10 kJ/kg) and Sanchez-Jimenez et al. 2025 (PMID 40613880, systematic review:
+  intensity of the prior work matters more than its kJ). **Owner decision:**
+  switch to kJ/kg bins (0 / 10 / 20 / 30, the larger studies) and use the
+  athlete's weight? That changes `durability.bins_kj` in the response (minor
+  release) and needs a weight on file.
+- `READINESS_BASELINE`: values kept, evidence recorded. Trials set the HRV
+  baseline over 10 days (Kiviniemi) to 4 weeks (Javaloyes, cyclists), and a
+  meta-analysis (Manresa-Rocamora et al. 2021, PMID 34639599) found the best
+  baseline and rolling method not established. The trials compare a 7-day
+  ln(RMSSD) mean with 0.5 SD, not today's z against 60 days or 1 ms of raw
+  RMSSD, so changing the numbers alone would not match them: the fix is the
+  method, which is assessment R8. The `READINESS_THRESHOLDS` rationale said
+  the trials used 7-10 day baselines; corrected to 10 days to 4 weeks.
+- Still open: the rest of the table, from `INTENSITY_BINS` down.
 
 ## Sources
 
