@@ -9,7 +9,7 @@ from typing import Any
 
 from .sources import render_sources_section
 
-KB_VERSION = "1.2.0"
+KB_VERSION = "1.3.0"
 
 # Days-out from the nearest RACE_A (or days after it for recovery).
 PHASE_FROM_A_RACE: dict[str, dict[str, int]] = {
@@ -112,6 +112,12 @@ RETURN_FROM_BREAK: dict[str, Any] = {
     "rebuild_weeks": "weeks_missed_rounded_up",
     "limited_illness_max_training_seconds": 2700,
 }
+
+# This many completed weeks in a row with no load, after a week with load, is a
+# break even with no SICK / INJURED event: RETURN_FROM_BREAK applies from the
+# last loaded day. Equal to the ramp cap's three-week reference window, so the
+# cap never runs without a reference week.
+UNLOGGED_BREAK_ZERO_WEEKS_MIN = 3
 
 _METHODOLOGY_TEXT = """\
 # Coaching methodology parameters (this server)
@@ -226,6 +232,12 @@ There is no `wellbeing` field.
 Days missed = the SICK / INJURED window, start to end inclusive. Pre-break \
 load = the last full week before it in `coach_brief.load.last_completed_weeks`. \
 This overrides `load.next_week_target` until the rebuild is done; say so.
+
+Three or more completed weeks with no load and no SICK / INJURED event are a \
+break too (`returning.category: BREAK`, `logged: false`): days missed run from \
+the day after the last loaded day, pre-break load is the last week with load \
+before it. Ask what happened before planning; illness or injury adds its \
+own limits.
 
 ```
 1-2 days:  resume the plan as written. Missed sessions are gone, not moved.
