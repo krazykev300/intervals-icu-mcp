@@ -782,8 +782,7 @@ entry, or decide it is a sensor-sanity limit that belongs in its own table.
 `DURABILITY_BINS_KJ`, each with a `sources.py` entry. Only the HRV trend
 window, the B/C race window, the hard-session count and the 60m gap cite
 existing references; the rest are `default` with no study found, which makes
-them candidates for replacement. `DURABILITY_BINS_KJ` needs a durability
-reference read into `REFERENCES`. The `data_quality.py` limits are
+them candidates for replacement; 8.14 tracks finding evidence for each. The `data_quality.py` limits are
 sensor-sanity limits: they moved to `SENSOR_LIMITS` and `DUPLICATE_ROUNDING` in
 that module, with no source entries. The ramp reference window (last three
 weeks) and the recovery-week lookback in `coach_brief.py` are still inline.
@@ -828,7 +827,7 @@ it lands, flag the gap in `analysis.gaps` (5.2) instead of coaching from the
 missing load. The "Data from Garmin" attribution rule in the playbook
 (API terms §1.1) goes away with it.
 
-### 8.13 Safer host secret setup [next, S]
+### 8.13 Safer host secret setup [done, unchecked live, S]
 
 Setting the OAuth secret on the host by hand went wrong twice: the setup script
 picked the GitHub runner unit (its name also contains "intervals") instead of
@@ -840,6 +839,49 @@ rotated. Replace the script with an admin command on the server's own CLI
 uses, asks for the secret only at a hidden prompt, rejects a value that is not
 32 hex characters or is a repeat, and prints a fingerprint instead of the
 value. Fits with the admin commands in the data-store design (§5 Step 1).
+
+**Done:** `intervals-icu-mcp admin set-oauth` (`src/intervals_icu_mcp/admin.py`).
+It reads the `.env` path from `systemctl show` for exactly `intervals-icu.service`
+and never prompts for a path: with no unit or no single `EnvironmentFile` it
+stops and asks for `--env-file`. The secret comes only from a hidden prompt (a
+pipe is refused); 32 hex characters, a repeated paste, or the current value are
+checked before anything is written; output and errors show a `sha256:`
+fingerprint, never the value. The file is replaced atomically, mode 600, owner
+kept. It also warns that a rotation signs every athlete out while
+`INTERVALS_ICU_OAUTH_JWT_KEY` is unset (the storage key is derived from the
+secret). Not checked live: a run on the host against the real unit.
+
+### 8.14 Evidence for the 8.10 defaults [now, M]
+
+For review. Evidence first: look for a study before keeping a value, and cite
+only what was read against PubMed or the publisher. 8.10 moved nine numbers
+into `methodology.py` without changing them. Four cite references already in
+`REFERENCES`: the HRV trend window, the B/C race window, the hard-session
+count and the 60-minute gap. The rest are `default` with no study behind
+them, which makes them candidates for replacement. For each one, find
+evidence that bounds the value, then keep it, change it, or record that none
+exists. Each entry gets its `sources.py` refs and basis, and a row in the
+assessment's evidence table (section 7). A value or basis change is a
+CHANGELOG entry and a `KB_VERSION` bump.
+
+| Constant | Value | What to look for |
+| --- | --- | --- |
+| `DURABILITY_BINS_KJ` | 0 / 1000 / 2000 / 3000 kJ | Highest priority: no reference at all. Durability or "fatigue resistance" studies that report power after a fixed amount of prior work in kJ (or kJ/kg), and which work levels they use. Read one into `REFERENCES` before keeping these bins |
+| `READINESS_BASELINE.baseline_days` | 60 | Baseline length in HRV-guided training trials (they used 7-10 days); whether a longer baseline is defended anywhere. Ties to the R8 readiness work |
+| `READINESS_BASELINE.hrv_trend_ms` | 1.0 ms | Smallest worthwhile change for rolling ln(RMSSD); this compares raw ms and may need to switch to ln(RMSSD) and a coefficient-of-variation band |
+| `INTENSITY_BINS` | IF 0.75 / 0.95 | Session-intensity classification by IF or by %FTP zone; whether a published zone model maps to session IF |
+| `HARD_SESSION_INTENSITY_FACTOR` | IF 0.85 | Same search; assessment M4 already notes it misses VO2 sessions with a lower average |
+| `HARD_SESSIONS_PER_WEEK` | 2 / 3, at 12 h | The share of hard sessions is cited (Seiler 2010); the 12-hour line for the third session has no source. Look at hard-session frequency by weekly volume in polarized or pyramidal trials |
+| `WEEKLY_TARGET_BAND` | ±10%, warning at 1.1 x p90 | Probably stays a coaching choice; record whether week-to-week variation studies give a band |
+| `BRIEF_WINDOWS_DAYS.away_ahead`, `.return_after_end` | 14 days | Planning-horizon choices; likely stay `default` with a rationale. `return_after_end` should follow the rebuild length (8.8 bounded it with the ramp cap) |
+| `COMPLIANCE` | 8 weeks, 1.15 | Training-plan adherence studies that report how far actual load drifts from planned |
+| `SUBJECTIVE_EMPTY_DAYS` | 14 | Compliance with athlete self-report questionnaires; likely stays a coaching choice |
+| `SIXTY_MIN_FTP_GAP_PCT` | 10% | Cites MacInnis and Borszcz for the 20m / 60m ratio; check whether a gap band is reported directly |
+
+Order: `DURABILITY_BINS_KJ` first (no reference), then the readiness pair
+(they gate today's call), then the rest. Touches `coaching/methodology.py`,
+`coaching/sources.py` and `docs/coaching-architecture-assessment.md`; one
+lane, since `sources.py` is a single registry.
 
 ## Sources
 
