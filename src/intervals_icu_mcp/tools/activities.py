@@ -270,6 +270,10 @@ async def get_activity_details(
 
             # Other info
             other_info: dict[str, Any] = {}
+            # Keep the source and device Intervals.icu supplies, so data from
+            # Garmin and other platforms stays attributed (API terms 11.2).
+            if activity.source:
+                other_info["source"] = activity.source
             if activity.device_name:
                 other_info["device"] = activity.device_name
             if activity.trainer or activity.indoor:

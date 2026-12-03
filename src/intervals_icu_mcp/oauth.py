@@ -13,14 +13,16 @@ secret and public URL are configured; stdio never uses it.
 
 from __future__ import annotations
 
+import hashlib
 import os
+import time
+import weakref
 from pathlib import Path
 from typing import Any, cast
 
 import httpx
 from fastmcp.server.auth import AccessToken, TokenVerifier
 from fastmcp.server.auth.oauth_proxy import OAuthProxy
-from fastmcp.utilities.token_cache import TokenCache
 
 from .auth import ICUConfig
 from .identity import lookup_identity
@@ -61,6 +63,16 @@ SOURCE_LINK = "link_token"
 
 _VERIFY_CACHE_SECONDS = 300
 
+# Live verifiers, so a 401 from Intervals.icu (the athlete disconnected the app)
+# can drop the cached sign-in at once instead of waiting out the cache.
+_VERIFIERS: weakref.WeakSet[IntervalsTokenVerifier] = weakref.WeakSet()
+
+
+def forget_token(token: str) -> None:
+    """Stop trusting an Intervals.icu access token Intervals.icu has rejected."""
+    for verifier in _VERIFIERS:
+        verifier.forget(token)
+
 
 def oauth_enabled(config: ICUConfig) -> bool:
     """OAuth is on only when the app credentials and public URL are all set."""
@@ -100,15 +112,33 @@ class IntervalsTokenVerifier(TokenVerifier):
         super().__init__()
         self._allowed = allowed
         self._timeout = timeout_seconds
-        self._cache = TokenCache(ttl_seconds=cache_ttl_seconds)
+        self._ttl = cache_ttl_seconds
+        # sha256(token) -> (expires at, verified token); only successes are kept.
+        self._cache: dict[str, tuple[float, AccessToken]] = {}
+        _VERIFIERS.add(self)
+
+    @staticmethod
+    def _key(token: str) -> str:
+        return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+    def forget(self, token: str) -> None:
+        """Drop a cached verification so the next request asks Intervals.icu again."""
+        self._cache.pop(self._key(token), None)
 
     async def verify_token(self, token: str) -> AccessToken | None:
-        is_cached, cached = self._cache.get(token)
-        result = cached if is_cached else await self._fetch(token)
-        if result is None:
-            return None
-        if not is_cached:
-            self._cache.set(token, result)
+        key = self._key(token)
+        now = time.time()
+        hit = self._cache.get(key)
+        if hit is not None and hit[0] > now:
+            result = hit[1].model_copy(deep=True)
+        else:
+            self._cache.pop(key, None)
+            result = await self._fetch(token)
+            if result is None:
+                return None
+            if self._ttl > 0:
+                self._cache = {k: v for k, v in self._cache.items() if v[0] > now}
+                self._cache[key] = (now + self._ttl, result.model_copy(deep=True))
         if result.claims.get("athlete_id") not in self._allowed:
             return None
         return result

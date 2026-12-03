@@ -209,3 +209,28 @@ class TestHttpIdentityReachesEveryCall:
         # Fitness comes from wellness, read on the same caller's credentials.
         assert any(path.endswith("/wellness") for _, path in intervals_api), intervals_api
         assert all(key == FRIEND["key"] for key, _ in intervals_api), intervals_api
+
+
+class TestPersonalKeysStayPersonal:
+    """API terms 3.1: a personal key serves its owner; other athletes use OAuth."""
+
+    def test_friend_on_personal_key_is_flagged(self, monkeypatch, tmp_path):
+        from intervals_icu_mcp.auth import load_config
+        from intervals_icu_mcp.identity import foreign_key_identities
+
+        _identities_env(monkeypatch, tmp_path)
+        assert foreign_key_identities(load_config()) == ["friend"]
+
+    def test_host_only_identities_are_fine(self, monkeypatch, tmp_path):
+        from intervals_icu_mcp.auth import load_config
+        from intervals_icu_mcp.identity import foreign_key_identities
+
+        _identities_env(monkeypatch, tmp_path)
+        monkeypatch.setenv("INTERVALS_ICU_IDENTITIES_FILE", str(tmp_path / "missing.json"))
+        monkeypatch.setenv("INTERVALS_ICU_LINK_TOKEN", HOST["token"])
+        assert foreign_key_identities(load_config()) == []
+
+
+def test_consent_page_links_privacy_notice():
+    """Athletes see the privacy notice from the sign-in consent page (API terms 5.2)."""
+    assert mcp.website_url and mcp.website_url.endswith("/docs/privacy.md")

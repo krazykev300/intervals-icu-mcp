@@ -45,6 +45,10 @@ class ICUConfig(BaseSettings):
     intervals_icu_oauth_state_dir: str = ""
     intervals_icu_oauth_jwt_key: str = ""
     intervals_icu_oauth_client_redirect_uris: str = ""
+    # Privacy notice linked from the sign-in consent page. Empty to omit.
+    intervals_icu_privacy_url: str = (
+        "https://github.com/krazykev300/intervals-icu-mcp/blob/main/docs/privacy.md"
+    )
 
     # Per request only: the bearer token of an OAuth-signed-in athlete. Set by
     # identity.request_config(), never read from the environment.
