@@ -89,8 +89,8 @@ class TestProvenance:
 
         assert first == second
         provenance = first["provenance"]
-        assert provenance["engine_version"] == "1.1.0"
-        assert provenance["kb_version"] == "1.5.0"
+        assert provenance["engine_version"] == "1.2.0"
+        assert provenance["kb_version"] == "1.6.0"
         assert provenance["values"]["load"]["rule_id"] == "weekly_load_target.v1"
         assert provenance["values"]["phase"]["source"] == "unspecified"
 
