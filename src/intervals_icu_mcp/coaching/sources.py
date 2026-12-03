@@ -121,7 +121,8 @@ REFERENCES: dict[str, dict[str, str]] = {
         "citation": "Javaloyes A et al. Int J Sports Physiol Perform 2019;14(1):23-32, "
         "PMID 29809080",
         "finding": "HRV-guided cyclists improved 40-minute power and VT2 power, the fixed "
-        "plan did not; no significant difference between groups; 17 cyclists",
+        "plan did not; no significant difference between groups; 17 cyclists, resting HRV "
+        "set over 4 baseline weeks",
         "status": "confirmed",
     },
     "kiviniemi_2007": {
@@ -129,6 +130,14 @@ REFERENCES: dict[str, dict[str, str]] = {
         "citation": "Kiviniemi AM et al. Eur J Appl Physiol 2007;101(6):743-751, PMID 17849143",
         "finding": "Hard sessions unless HRV fell below the 10-day mean minus 1 SD (or fell "
         "2 days running); guided group gained more maximal running speed",
+        "status": "confirmed",
+    },
+    "leo_2021": {
+        "short": "Leo 2021",
+        "citation": "Leo P et al. Int J Sports Physiol Perform 2021;16(8):1089-1095, PMID 33789246",
+        "finding": "Professionals held higher relative power than U23 riders after 1000-3000 kJ "
+        "of total work; power after 1000-3000 kJ proposed to judge readiness for the pro "
+        "ranks; 17 cyclists, a five-day stage race",
         "status": "confirmed",
     },
     "lillo_bevia_2022": {
@@ -146,12 +155,28 @@ REFERENCES: dict[str, dict[str, str]] = {
         "20-minute test typical error 4.6 W; 8 trained cyclists",
         "status": "confirmed",
     },
+    "manresa_rocamora_2021": {
+        "short": "Manresa-Rocamora 2021",
+        "citation": "Manresa-Rocamora A et al. Int J Environ Res Public Health "
+        "2021;18(19):10299, PMID 34639599",
+        "finding": "HRV-guided training raised vagal HRV more than predefined training "
+        "(SMD 0.50); fitness gains small and not significant; how to set the baseline and "
+        "fixed vs rolling averages need further study. Meta-analysis",
+        "status": "confirmed",
+    },
     "martinez_navarro_2021": {
         "short": "Martinez-Navarro 2021",
         "citation": "Martinez-Navarro I et al. Eur J Sport Sci 2021;21(12):1668-1674, "
         "PMID 33251988",
         "finding": "Three 40-minute moderate sessions from 48 h after a marathon did not "
         "slow muscle-damage recovery and sped neuromuscular recovery vs rest; 64 runners",
+        "status": "confirmed",
+    },
+    "mateo_march_2025": {
+        "short": "Mateo-March 2025",
+        "citation": "Mateo-March M et al. J Sci Med Sport 2025;28(8):661-665, PMID 40148210",
+        "finding": "Record power profile fell after more than 10 kJ/kg of accumulated work, "
+        "not below; women decayed more after 20 kJ/kg; 84 professional cyclists",
         "status": "confirmed",
     },
     "mujika_padilla_2000": {
@@ -195,6 +220,14 @@ REFERENCES: dict[str, dict[str, str]] = {
         "13 studies, 348 athletes",
         "finding": "No overall difference polarized vs pyramidal; recreational athletes "
         "gained more VO2max on pyramidal, competitive athletes on polarized",
+        "status": "confirmed",
+    },
+    "sanchez_jimenez_2025": {
+        "short": "Sanchez-Jimenez 2025",
+        "citation": "Sanchez-Jimenez JL et al. Eur J Appl Physiol 2026;126(1):163-179, "
+        "PMID 40613880",
+        "finding": "Power fell 10-20% after 2.5-15 kJ/kg of high-intensity work, less after as "
+        "much or more low-intensity work; kJ alone ignores intensity. 21 studies",
         "status": "confirmed",
     },
     "schwellnus_2022": {
@@ -263,7 +296,7 @@ PARAMETER_SOURCES: dict[str, dict[str, Any]] = {
         "basis": "default",
         "rationale": "Trials swapped hard days when HRV fell below the 10-day mean - 1 SD "
         "or left the smallest worthwhile change; amber at -0.5 SD swaps earlier, red at "
-        "-1.5 SD later. Those trials used 7-10 day baselines, this uses 60 days and one "
+        "-1.5 SD later. Those trials used 10-day to 4-week baselines, this uses 60 days and one "
         "day's z (assessment R8). Sleep debt 2 h against the athlete's mean puts most "
         "athletes near the 6 h line where performance fell. RHR cut-offs have no trial",
         "refs": [
@@ -400,6 +433,89 @@ PARAMETER_SOURCES: dict[str, dict[str, Any]] = {
         "timelines after illness are not established; the 45-minute cap keeps "
         "above-the-neck colds light",
         "refs": ["coyle_1984", "mujika_padilla_2000", "schwellnus_2022", "eichner_neck_check"],
+    },
+    "UNLOGGED_BREAK_ZERO_WEEKS_MIN": {
+        "basis": "derived",
+        "rationale": "Equals the ramp cap's three-week reference window, so the cap is never "
+        "left without a reference week. Three weeks is also where measurable detraining is "
+        "reported (VO2max -7% after 21 days off), so the return rule, not the CTL ramp, "
+        "sets the first week back",
+        "refs": ["coyle_1984", "mujika_padilla_2000"],
+    },
+    "READINESS_BASELINE": {
+        "basis": "default",
+        "parts": {
+            "baseline_days": "default",
+            "hrv_trend_days": "sourced",
+            "hrv_trend_ms": "default",
+        },
+        "rationale": "The trend uses a one-week window, as rolling weekly ln(RMSSD) tracks "
+        "adaptation better than single days. Trials set the baseline over 10 days to 4 weeks "
+        "and a meta-analysis found the best baseline method not established; 60 days is "
+        "longer than any trial. Trials compare a 7-day ln(RMSSD) mean with 0.5 SD, not "
+        "1 ms of raw RMSSD; both wait for the R8 readiness rework",
+        "refs": ["plews_2013", "kiviniemi_2007", "javaloyes_2019", "manresa_rocamora_2021"],
+    },
+    "INTENSITY_BINS": {
+        "basis": "default",
+        "rationale": "Session bins by IF for compliance; the endurance / threshold edge is "
+        "HARD_SESSION_INTENSITY_FACTOR, 0.75 and 0.95 are coaching choices. No study "
+        "classifies sessions by IF",
+        "refs": [],
+    },
+    "HARD_SESSIONS_PER_WEEK": {
+        "basis": "default",
+        "rationale": "About 20% of 10-13 weekly sessions are hard in endurance athletes, "
+        "2-3 a week; 3 only in build or peak at 12+ hours, 1 in a recovery week, none "
+        "after an A-race. The 12-hour line is a coaching choice",
+        "refs": ["seiler_2010"],
+    },
+    "WEEKLY_TARGET_BAND": {
+        "basis": "default",
+        "rationale": "A +-10% band around the weekly target leaves room to schedule whole "
+        "sessions; the warning above 1.1 x the athlete's p90 week asks for available hours "
+        "first. Coaching choices, no study found",
+        "refs": [],
+    },
+    "BRIEF_WINDOWS_DAYS": {
+        "basis": "default",
+        "parts": {
+            "b_c_race_ahead": "derived",
+            "away_ahead": "default",
+            "return_after_end": "default",
+        },
+        "rationale": "B/C races within the two-week taper window change this week's plan; "
+        "away days use the same two-week planning horizon. A break drives the brief for "
+        "two weeks after it ends, longer rebuilds then follow the ramp cap",
+        "refs": ["bosquet_2007"],
+    },
+    "COMPLIANCE": {
+        "basis": "default",
+        "rationale": "Eight planned weeks cover two training blocks. Actual load averaging "
+        "15% over plan is flagged; set above the +-10% target band so normal scheduling "
+        "slack does not trip it. No study found",
+        "refs": [],
+    },
+    "SIXTY_MIN_FTP_GAP_PCT": {
+        "basis": "default",
+        "rationale": "Published 20m / 60m ratios near 1.11 put 0.95 x 20m about 5% above "
+        "60-minute power; a 10% gap is about twice that, so time at threshold is the "
+        "limiter",
+        "refs": ["macinnis_2019", "borszcz_2018"],
+    },
+    "SUBJECTIVE_EMPTY_DAYS": {
+        "basis": "default",
+        "rationale": "Two weeks with no mood, motivation, fatigue, soreness or stress "
+        "means the athlete is not logging them; a shorter gap is ordinary. No study found",
+        "refs": [],
+    },
+    "DURABILITY_BINS_KJ": {
+        "basis": "sourced",
+        "rationale": "Power after 1000, 2000 and 3000 kJ of total work is the profile that "
+        "separated professionals from U23 riders. Larger later studies bin by kJ/kg (no "
+        "decline below 10 kJ/kg) and find the intensity of the prior work matters more than "
+        "its kJ, so these bins describe a ride, they do not mark fatigue",
+        "refs": ["leo_2021", "mateo_march_2025", "sanchez_jimenez_2025"],
     },
 }
 

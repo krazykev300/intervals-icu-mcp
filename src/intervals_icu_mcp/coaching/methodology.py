@@ -9,7 +9,7 @@ from typing import Any
 
 from .sources import render_sources_section
 
-KB_VERSION = "1.2.0"
+KB_VERSION = "1.5.0"
 
 # Days-out from the nearest RACE_A (or days after it for recovery).
 PHASE_FROM_A_RACE: dict[str, dict[str, int]] = {
@@ -24,6 +24,15 @@ READINESS_THRESHOLDS: dict[str, Any] = {
     "green": {"hrv_z_min": -0.5, "rhr_z_max": 1.0, "sleep_debt_h_max": 2.0},
     "amber": {"hrv_z_min": -1.5, "rhr_z_max": 2.0},
     "red": {"hrv_z_below": -1.5, "consecutive_days_below_baseline": 3, "rhr_z_above": 2.0},
+}
+
+# Readiness baseline and the HRV trend label: the baseline window behind the
+# z-scores above, and the window and change (ms) that call the trend rising or
+# falling (mean of the first third vs the last third of the window).
+READINESS_BASELINE: dict[str, float] = {
+    "baseline_days": 60,
+    "hrv_trend_days": 7,
+    "hrv_trend_ms": 1.0,
 }
 
 TSB_EXCURSION_THRESHOLD = -25.0
@@ -86,6 +95,56 @@ TAPER_WEEK_LOAD_PCT: dict[str, int] = {"days_out_8_to_14": 65, "days_out_0_to_7"
 POST_A_RECOVERY_LOAD_PCT = 50
 HARD_SESSION_INTENSITY_FACTOR = 0.85
 
+# Session bins by intensity factor (low inclusive, high exclusive). The
+# endurance / threshold edge is the hard-session line above.
+INTENSITY_BINS: tuple[tuple[str, float, float], ...] = (
+    ("recovery", 0.0, 0.75),
+    ("endurance", 0.75, HARD_SESSION_INTENSITY_FACTOR),
+    ("threshold", HARD_SESSION_INTENSITY_FACTOR, 0.95),
+    ("vo2", 0.95, 10.0),
+)
+
+# Hard sessions a week in coach_brief.load: post-A recovery 0, a recovery week
+# 1, build or peak at a median of 12+ hours 3, otherwise 2.
+HARD_SESSIONS_PER_WEEK: dict[str, float] = {
+    "post_a_recovery": 0,
+    "recovery_week": 1,
+    "default": 2,
+    "high_volume": 3,
+    "high_volume_hours_min": 12,
+}
+
+# next_week_target.range is target x range_low .. target x range_high; a target
+# above p90_warning_ratio x the athlete's p90 week carries a warning.
+WEEKLY_TARGET_BAND: dict[str, float] = {
+    "range_low": 0.9,
+    "range_high": 1.1,
+    "p90_warning_ratio": 1.1,
+}
+
+# Brief windows in days: B/C races shown ahead, HOLIDAY / SICK / INJURED shown
+# ahead, and how long after its end a break still drives coach_brief.returning.
+BRIEF_WINDOWS_DAYS: dict[str, int] = {
+    "b_c_race_ahead": 14,
+    "away_ahead": 14,
+    "return_after_end": 14,
+}
+
+# Compliance: completed planned weeks shown, and the mean actual / planned
+# load ratio above which actual_load_averages_above_planned is flagged.
+COMPLIANCE: dict[str, float] = {"weeks": 8, "load_over_plan_ratio": 1.15}
+
+# Flag the limiter when best 60-minute power is this many percent under FTP.
+SIXTY_MIN_FTP_GAP_PCT = 10.0
+
+# Ask for subjective wellness when every one of this many recent days is empty.
+SUBJECTIVE_EMPTY_DAYS = 14
+
+# Durability (include=durability): best 5 and 20 minute power after this much
+# work (kJ) has been done in the ride. The 1000-3000 kJ bins of Leo et al. 2021;
+# later studies bin by kJ/kg and weigh the intensity of the work (backlog 8.14).
+DURABILITY_BINS_KJ: tuple[int, ...] = (0, 1000, 2000, 3000)
+
 # FTP check: one server verdict on the configured Ride FTP.
 FTP_CHECK: dict[str, float] = {
     # 20-minute best x this factor is the textbook FTP estimate.
@@ -112,6 +171,12 @@ RETURN_FROM_BREAK: dict[str, Any] = {
     "rebuild_weeks": "weeks_missed_rounded_up",
     "limited_illness_max_training_seconds": 2700,
 }
+
+# This many completed weeks in a row with no load, after a week with load, is a
+# break even with no SICK / INJURED event: RETURN_FROM_BREAK applies from the
+# last loaded day. Equal to the ramp cap's three-week reference window, so the
+# cap never runs without a reference week.
+UNLOGGED_BREAK_ZERO_WEEKS_MIN = 3
 
 _METHODOLOGY_TEXT = """\
 # Coaching methodology parameters (this server)
@@ -226,6 +291,12 @@ There is no `wellbeing` field.
 Days missed = the SICK / INJURED window, start to end inclusive. Pre-break \
 load = the last full week before it in `coach_brief.load.last_completed_weeks`. \
 This overrides `load.next_week_target` until the rebuild is done; say so.
+
+Three or more completed weeks with no load and no SICK / INJURED event are a \
+break too (`returning.category: BREAK`, `logged: false`): days missed run from \
+the day after the last loaded day, pre-break load is the last week with load \
+before it. Ask what happened before planning; illness or injury adds its \
+own limits.
 
 ```
 1-2 days:  resume the plan as written. Missed sessions are gone, not moved.

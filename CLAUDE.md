@@ -61,6 +61,7 @@ make docker/run       # Run Docker container
 | Tool profile | `tool_profile.py` | `INTERVALS_ICU_TOOL_PROFILE` allow-lists + `mcp.tool` / `mcp.prompt` filters |
 | Identity | `identity.py` / `http_auth.py` | Link token → Intervals credentials; ASGI 401 without a bearer |
 | Sign-in | `oauth.py` | Optional "Sign in with Intervals.icu": FastMCP `OAuthProxy`, token verifier, athlete allowlist |
+| Admin | `admin.py` | `intervals-icu-mcp admin set-oauth`: host secret setup, hidden prompt only, prints fingerprints |
 | Coaching | `coaching/` | Fork-owned athlete-state assembly, brief computation, methodology (`sources.py` cites every number), data quality, and event references |
 | Prompts | `prompts/` | Coaching playbook (`coaching_playbook.py`), named routines (`routines.py`), Claude Skill renderer (`skill.py`); kept out of `server.py` for rebases |
 | Tools | `tools/` | Thin MCP surfaces for 16 tool modules plus the `_strava.py` helper (see below) |

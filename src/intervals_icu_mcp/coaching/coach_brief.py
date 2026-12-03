@@ -15,9 +15,11 @@ from typing import Any, cast
 from ..models import ActivitySummary, Event
 from .athlete_state_compute import parse_iso_date
 from .methodology import (
+    BRIEF_WINDOWS_DAYS,
     CTL_WEEK_GAIN_FACTOR,
     DISTRIBUTION_MODELS,
     HARD_SESSION_INTENSITY_FACTOR,
+    HARD_SESSIONS_PER_WEEK,
     KB_VERSION,
     LONG_RUN_SPIKE,
     POST_A_RECOVERY_LOAD_PCT,
@@ -28,20 +30,22 @@ from .methodology import (
     RETURN_FROM_BREAK,
     TAPER_WEEK_LOAD_PCT,
     TSB_EXCURSION_THRESHOLD,
+    UNLOGGED_BREAK_ZERO_WEEKS_MIN,
+    WEEKLY_TARGET_BAND,
 )
 
 _TIERS = ("conservative", "standard", "aggressive")
 _AWAY_CATEGORIES = ("HOLIDAY", "SICK", "INJURED")
-_AWAY_WINDOW_DAYS = 14
+_AWAY_WINDOW_DAYS = BRIEF_WINDOWS_DAYS["away_ahead"]
 _BREAK_CATEGORIES = ("SICK", "INJURED")
-_RETURN_LOOKBACK_DAYS = 14
+_RETURN_LOOKBACK_DAYS = BRIEF_WINDOWS_DAYS["return_after_end"]
 # A "Focus: ..." NOTE with no end date stops the A-race question for this long.
 FOCUS_NOTE_DAYS = 120
 FOCUS_PREFIX = "focus:"
 MAX_TODAY_FLAGS = 2
 _WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 _RUN_TYPES = frozenset({"Run", "VirtualRun", "TrailRun"})
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "1.1.0"
 
 
 def intensity_factor(value: float | None) -> float | None:
@@ -135,13 +139,14 @@ def select_distribution(median_weekly_hours: float | None, phase: str | None) ->
 
 
 def _hard_sessions(phase: str | None, recovery_week: bool, hours: float | None) -> int:
+    rule = HARD_SESSIONS_PER_WEEK
     if phase == "recovery":
-        return 0
+        return int(rule["post_a_recovery"])
     if recovery_week:
-        return 1
-    if phase in ("build", "peak") and hours is not None and hours >= 12:
-        return 3
-    return 2
+        return int(rule["recovery_week"])
+    if phase in ("build", "peak") and hours is not None and hours >= rule["high_volume_hours_min"]:
+        return int(rule["high_volume"])
+    return int(rule["default"])
 
 
 def _a_race(
@@ -242,15 +247,76 @@ def recent_break(
     if latest is None:
         return None
     start, end, event = latest
-    days_missed = (end - start).days + 1
+    item: dict[str, Any] = {"category": event.category, "name": event.name}
+    before = [w for w in weeks if date.fromisoformat(w["week_start"]) + timedelta(days=7) <= start]
+    return _with_return_rule(item, start, end, today, before[-1]["load"] if before else None)
+
+
+def unlogged_break(
+    activities: list[ActivitySummary], weeks: list[dict[str, Any]], today: date
+) -> dict[str, Any] | None:
+    """A run of zero-load weeks with no SICK / INJURED event, read as a break.
+
+    The latest run of at least UNLOGGED_BREAK_ZERO_WEEKS_MIN completed weeks
+    with no load, after a week that had load. The break runs from the day after
+    the last loaded day before it to the day before the first loaded day after
+    it (yesterday while none has followed), and takes the same return rule as a
+    logged window. Without this, three empty weeks leave the 1.3x cap with no
+    reference week and the CTL target applies in full.
+    """
+    loads = [w["load"] for w in weeks]
+    run: tuple[int, int] | None = None
+    index = 0
+    while index < len(loads):
+        if loads[index] > 0:
+            index += 1
+            continue
+        first = index
+        while index < len(loads) and loads[index] <= 0:
+            index += 1
+        if index - first >= UNLOGGED_BREAK_ZERO_WEEKS_MIN and any(w > 0 for w in loads[:first]):
+            run = (first, index - 1)
+    if run is None:
+        return None
+    run_start = date.fromisoformat(weeks[run[0]]["week_start"])
+    run_end = date.fromisoformat(weeks[run[1]]["week_start"]) + timedelta(days=7)
+    loaded = sorted(
+        {parse_iso_date(a.start_date_local) for a in activities if (a.icu_training_load or 0) > 0}
+    )
+    last_before = max(d for d in loaded if d < run_start)
+    after = [d for d in loaded if d >= run_end]
+    start = last_before + timedelta(days=1)
+    end = after[0] - timedelta(days=1) if after else today - timedelta(days=1)
+    if not 1 <= (today - end).days <= _RETURN_LOOKBACK_DAYS:
+        return None
+    full_before = [
+        w["load"]
+        for w in weeks
+        if date.fromisoformat(w["week_start"]) + timedelta(days=7) <= start and w["load"] > 0
+    ]
+    pre_break = full_before[-1] if full_before else loads[run[0] - 1]
     item: dict[str, Any] = {
-        "category": event.category,
-        "name": event.name,
-        "start": start.isoformat(),
-        "end": end.isoformat(),
-        "days_missed": days_missed,
-        "days_since_end": (today - end).days,
+        "category": "BREAK",
+        "name": "No load recorded",
+        "logged": False,
+        "zero_load_weeks": run[1] - run[0] + 1,
     }
+    return _with_return_rule(item, start, end, today, pre_break)
+
+
+def _with_return_rule(
+    item: dict[str, Any], start: date, end: date, today: date, pre_break_load: float | None
+) -> dict[str, Any]:
+    """Add the RETURN_FROM_BREAK rule for a break from `start` to `end` (inclusive)."""
+    days_missed = (end - start).days + 1
+    item.update(
+        {
+            "start": start.isoformat(),
+            "end": end.isoformat(),
+            "days_missed": days_missed,
+            "days_since_end": (today - end).days,
+        }
+    )
     if days_missed <= RETURN_FROM_BREAK["resume_plan_days_missed_max"]:
         item["rule"] = "resume_plan"
         item["in_rebuild"] = False
@@ -270,9 +336,8 @@ def recent_break(
             "in_rebuild": week_index < rebuild_weeks,
         }
     )
-    before = [w for w in weeks if date.fromisoformat(w["week_start"]) + timedelta(days=7) <= start]
-    if before and item["in_rebuild"]:
-        item["pre_break_week_load"] = before[-1]["load"]
+    if pre_break_load is not None and item["in_rebuild"]:
+        item["pre_break_week_load"] = pre_break_load
         item["this_rebuild_week"] = week_index + 1
         item["this_week_load_pct"] = round(
             first_pct + (100 - first_pct) * week_index / rebuild_weeks
@@ -487,7 +552,9 @@ def build_coach_brief(
         }
         for e in events
         if e.category in ("RACE_B", "RACE_C")
-        and 0 <= (parse_iso_date(e.start_date_local) - today).days <= 14
+        and 0
+        <= (parse_iso_date(e.start_date_local) - today).days
+        <= BRIEF_WINDOWS_DAYS["b_c_race_ahead"]
     ]
     if b_c_soon:
         brief["phase"]["b_c_races_within_14d"] = b_c_soon
@@ -498,6 +565,8 @@ def build_coach_brief(
 
     weeks = completed_week_loads(activities, today)
     returning = recent_break(events, weeks, today)
+    if returning is None or "this_week_load_pct" not in returning:
+        returning = unlogged_break(activities, weeks, today) or returning
     if returning:
         brief["returning"] = returning
     loads = [float(w["load"]) for w in weeks]
@@ -560,15 +629,23 @@ def build_coach_brief(
                 f"; capped at {RAMP_WEEK_OVER_WEEK_MAX:g}x the reference week "
                 f"({cap_reference:g}) before the CTL rate applies"
             )
+        elif cap_reference == 0:
+            basis += (
+                f"; no completed week with load in the window, so no {RAMP_WEEK_OVER_WEEK_MAX:g}x "
+                "cap: confirm recent training before prescribing this"
+            )
     if target is not None:
         load["next_week_target"] = {
             "load": target,
-            "range": [round(target * 0.9), round(target * 1.1)],
+            "range": [
+                round(target * WEEKLY_TARGET_BAND["range_low"]),
+                round(target * WEEKLY_TARGET_BAND["range_high"]),
+            ],
             "basis": basis,
         }
         load_block: dict[str, Any] = constraints.get("typical_weekly_load") or {}
         ceiling: float | None = load_block.get("p90")
-        if ceiling and target > ceiling * 1.1:
+        if ceiling and target > ceiling * WEEKLY_TARGET_BAND["p90_warning_ratio"]:
             load["next_week_target"]["warning"] = (
                 f"above this athlete's p90 week ({ceiling:g}); confirm available hours first"
             )
@@ -675,16 +752,28 @@ def _brief_provenance(
             ],
         }
     if "returning" in brief:
-        values["returning"] = {
-            "kind": "computed",
-            "rule_id": "return_from_break.v1",
-            "inputs": [
-                "events.start_date_local",
-                "events.end_date_local",
-                "activities.icu_training_load",
-                "methodology.return_from_break",
-            ],
-        }
+        if brief["returning"].get("logged") is False:
+            values["returning"] = {
+                "kind": "computed",
+                "rule_id": "return_from_unlogged_break.v1",
+                "inputs": [
+                    "activities.start_date_local",
+                    "activities.icu_training_load",
+                    "methodology.unlogged_break_zero_weeks_min",
+                    "methodology.return_from_break",
+                ],
+            }
+        else:
+            values["returning"] = {
+                "kind": "computed",
+                "rule_id": "return_from_break.v1",
+                "inputs": [
+                    "events.start_date_local",
+                    "events.end_date_local",
+                    "activities.icu_training_load",
+                    "methodology.return_from_break",
+                ],
+            }
     if "intensity_distribution" in brief:
         values["intensity_distribution"] = {
             "kind": "computed",
@@ -748,6 +837,12 @@ def _next_actions(*, brief: dict[str, Any], phase: str, recovery_due: bool) -> l
             "Taper: check the remaining days hold intensity and cut volume; no new stress."
         )
     returning = brief.get("returning")
+    if returning and returning.get("logged") is False and returning["days_since_end"] == 1:
+        actions.append(
+            f"No load recorded for {returning['zero_load_weeks']} weeks and no SICK / INJURED "
+            "event: ask what happened before planning. Illness or injury adds the safety "
+            "screen and limits in playbook section 7."
+        )
     if returning and returning.get("in_rebuild"):
         actions.append(
             f"Back from {returning['category'].lower()} ({returning['end']}): check the return "

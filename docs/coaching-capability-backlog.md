@@ -710,7 +710,7 @@ commit when no lane has them open, and add the check to both.
 **Done:** the three files still drifting are formatted (`test_athlete_state.py`
 had already been fixed), and `ruff format --check` runs in `make lint` and in CI.
 
-### 8.8 Ramp cap with no reference week [now, S]
+### 8.8 Ramp cap with no reference week [done, unchecked live, S]
 
 The 1.3x weekly cap (#23) is a multiple of the reference week: the larger of
 the last completed week and the mean of the last three. When every recent week
@@ -725,6 +725,19 @@ treat N zero weeks as a break and apply `RETURN_FROM_BREAK` by weeks missed;
 use the last non-zero week as the reference; or cap from a CTL floor
 (`7 x CTL x 1.3`). Touches `coaching/coach_brief.py`, `coaching/methodology.py`
 and `coaching/sources.py`.
+
+**Done:** checked the owner's last 53 weeks (Intervals fitness chart): one zero-load week and no
+point where all three reference weeks were empty with CTL above 10, so this is a
+guard for friends and unlogged time off rather than a common case. Chose the
+break rule: `unlogged_break()` in `coaching/coach_brief.py` treats `UNLOGGED_BREAK_ZERO_WEEKS_MIN`
+(3, derived: the cap's reference window) zero-load weeks after a loaded week as
+a break, fills `returning` (`category: BREAK`, `logged: false`) and applies
+`RETURN_FROM_BREAK` from the last loaded day; a logged SICK / INJURED rebuild
+still wins. Rejected the last non-zero week (allows 130% of the pre-break week after a
+month off) and the CTL floor `7 x CTL x 1.3` (binds only when CTL < 21.7 x
+the ramp rate, and caps a new athlete at zero). With no loaded week in the
+window the basis says the cap has no reference. Not checked live: the
+answer shape of a brief with an unlogged `returning`.
 
 
 ### 8.9 Data-driven coaching numbers [done, unchecked live, M]
@@ -743,7 +756,7 @@ runs-only long-run flag. Rules are in CLAUDE.md under "Coaching numbers are
 data-driven". Not checked against a live athlete. Open follow-ups: 8.8, 8.10,
 3.18.
 
-### 8.10 Move the remaining inline thresholds into methodology [now, M]
+### 8.10 Move the remaining inline thresholds into methodology [done, M]
 
 #22 listed numbers that still live in code instead of `methodology.py`, so they
 have no source entry. Move each into a named constant with a `sources.py`
@@ -760,6 +773,19 @@ entry, or decide it is a sensor-sanity limit that belongs in its own table.
 - `data_quality.py`: dropout lengths, power and heart-rate ceilings, the
   600 s minimum ride, the 0.8 active share and the dedupe rounding. These are
   likely sensor-sanity limits rather than coaching numbers.
+
+**Done:** values unchanged. `methodology.py` gains `HARD_SESSIONS_PER_WEEK`,
+`WEEKLY_TARGET_BAND`, `BRIEF_WINDOWS_DAYS` (B/C race, away and return windows),
+`INTENSITY_BINS` (its 0.85 edge is now `HARD_SESSION_INTENSITY_FACTOR`),
+`READINESS_BASELINE` (60-day baseline, 7-day and 1 ms HRV trend), `COMPLIANCE`
+(8 weeks, 1.15 flag), `SIXTY_MIN_FTP_GAP_PCT`, `SUBJECTIVE_EMPTY_DAYS` and
+`DURABILITY_BINS_KJ`, each with a `sources.py` entry. Only the HRV trend
+window, the B/C race window, the hard-session count and the 60m gap cite
+existing references; the rest are `default` with no study found, which makes
+them candidates for replacement; 8.14 tracks finding evidence for each. The `data_quality.py` limits are
+sensor-sanity limits: they moved to `SENSOR_LIMITS` and `DUPLICATE_ROUNDING` in
+that module, with no source entries. The ramp reference window (last three
+weeks) and the recovery-week lookback in `coach_brief.py` are still inline.
 
 ### 8.11 Own hostname or domain for the coach server [next, S]
 
@@ -801,7 +827,7 @@ it lands, flag the gap in `analysis.gaps` (5.2) instead of coaching from the
 missing load. The "Data from Garmin" attribution rule in the playbook
 (API terms §1.1) goes away with it.
 
-### 8.13 Safer host secret setup [next, S]
+### 8.13 Safer host secret setup [done, unchecked live, S]
 
 Setting the OAuth secret on the host by hand went wrong twice: the setup script
 picked the GitHub runner unit (its name also contains "intervals") instead of
@@ -813,6 +839,70 @@ rotated. Replace the script with an admin command on the server's own CLI
 uses, asks for the secret only at a hidden prompt, rejects a value that is not
 32 hex characters or is a repeat, and prints a fingerprint instead of the
 value. Fits with the admin commands in the data-store design (§5 Step 1).
+
+**Done:** `intervals-icu-mcp admin set-oauth` (`src/intervals_icu_mcp/admin.py`).
+It reads the `.env` path from `systemctl show` for exactly `intervals-icu.service`
+and never prompts for a path: with no unit or no single `EnvironmentFile` it
+stops and asks for `--env-file`. The secret comes only from a hidden prompt (a
+pipe is refused); 32 hex characters, a repeated paste, or the current value are
+checked before anything is written; output and errors show a `sha256:`
+fingerprint, never the value. The file is replaced atomically, mode 600, owner
+kept. It also warns that a rotation signs every athlete out while
+`INTERVALS_ICU_OAUTH_JWT_KEY` is unset (the storage key is derived from the
+secret). Checked live on the host: it found `intervals-icu.service` and its
+`.env`, and refused the secret already set. Not yet run live: a rotation that
+writes the file.
+
+### 8.14 Evidence for the 8.10 defaults [now, M]
+
+For review. Evidence first: look for a study before keeping a value, and cite
+only what was read against PubMed or the publisher. 8.10 moved nine numbers
+into `methodology.py` without changing them. Four cite references already in
+`REFERENCES`: the HRV trend window, the B/C race window, the hard-session
+count and the 60-minute gap. The rest are `default` with no study behind
+them, which makes them candidates for replacement. For each one, find
+evidence that bounds the value, then keep it, change it, or record that none
+exists. Each entry gets its `sources.py` refs and basis, and a row in the
+assessment's evidence table (section 7). A value or basis change is a
+CHANGELOG entry and a `KB_VERSION` bump.
+
+| Constant | Value | What to look for |
+| --- | --- | --- |
+| `DURABILITY_BINS_KJ` | 0 / 1000 / 2000 / 3000 kJ | Highest priority: no reference at all. Durability or "fatigue resistance" studies that report power after a fixed amount of prior work in kJ (or kJ/kg), and which work levels they use. Read one into `REFERENCES` before keeping these bins |
+| `READINESS_BASELINE.baseline_days` | 60 | Baseline length in HRV-guided training trials (they used 7-10 days); whether a longer baseline is defended anywhere. Ties to the R8 readiness work |
+| `READINESS_BASELINE.hrv_trend_ms` | 1.0 ms | Smallest worthwhile change for rolling ln(RMSSD); this compares raw ms and may need to switch to ln(RMSSD) and a coefficient-of-variation band |
+| `INTENSITY_BINS` | IF 0.75 / 0.95 | Session-intensity classification by IF or by %FTP zone; whether a published zone model maps to session IF |
+| `HARD_SESSION_INTENSITY_FACTOR` | IF 0.85 | Same search; assessment M4 already notes it misses VO2 sessions with a lower average |
+| `HARD_SESSIONS_PER_WEEK` | 2 / 3, at 12 h | The share of hard sessions is cited (Seiler 2010); the 12-hour line for the third session has no source. Look at hard-session frequency by weekly volume in polarized or pyramidal trials |
+| `WEEKLY_TARGET_BAND` | ±10%, warning at 1.1 x p90 | Probably stays a coaching choice; record whether week-to-week variation studies give a band |
+| `BRIEF_WINDOWS_DAYS.away_ahead`, `.return_after_end` | 14 days | Planning-horizon choices; likely stay `default` with a rationale. `return_after_end` should follow the rebuild length (8.8 bounded it with the ramp cap) |
+| `COMPLIANCE` | 8 weeks, 1.15 | Training-plan adherence studies that report how far actual load drifts from planned |
+| `SUBJECTIVE_EMPTY_DAYS` | 14 | Compliance with athlete self-report questionnaires; likely stays a coaching choice |
+| `SIXTY_MIN_FTP_GAP_PCT` | 10% | Cites MacInnis and Borszcz for the 20m / 60m ratio; check whether a gap band is reported directly |
+
+Order: `DURABILITY_BINS_KJ` first (no reference), then the readiness pair
+(they gate today's call), then the rest. Touches `coaching/methodology.py`,
+`coaching/sources.py` and `docs/coaching-architecture-assessment.md`; one
+lane, since `sources.py` is a single registry.
+
+**Done so far:** read through PubMed (E-utilities abstracts) before citing.
+- `DURABILITY_BINS_KJ`: now `sourced`. Leo et al. 2021 (PMID 33789246) used
+  exactly these 1000-3000 kJ bins. Also cited: Mateo-March et al. 2025
+  (PMID 40148210, 84 professionals, binned by kJ/kg, no decline below
+  10 kJ/kg) and Sanchez-Jimenez et al. 2025 (PMID 40613880, systematic review:
+  intensity of the prior work matters more than its kJ). **Owner decision:**
+  switch to kJ/kg bins (0 / 10 / 20 / 30, the larger studies) and use the
+  athlete's weight? That changes `durability.bins_kj` in the response (minor
+  release) and needs a weight on file.
+- `READINESS_BASELINE`: values kept, evidence recorded. Trials set the HRV
+  baseline over 10 days (Kiviniemi) to 4 weeks (Javaloyes, cyclists), and a
+  meta-analysis (Manresa-Rocamora et al. 2021, PMID 34639599) found the best
+  baseline and rolling method not established. The trials compare a 7-day
+  ln(RMSSD) mean with 0.5 SD, not today's z against 60 days or 1 ms of raw
+  RMSSD, so changing the numbers alone would not match them: the fix is the
+  method, which is assessment R8. The `READINESS_THRESHOLDS` rationale said
+  the trials used 7-10 day baselines; corrected to 10 days to 4 weeks.
+- Still open: the rest of the table, from `INTENSITY_BINS` down.
 
 ## Sources
 
