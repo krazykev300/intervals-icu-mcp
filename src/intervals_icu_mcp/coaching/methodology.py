@@ -9,7 +9,7 @@ from typing import Any
 
 from .sources import render_sources_section
 
-KB_VERSION = "1.6.0"
+KB_VERSION = "1.7.0"
 
 # Days-out from the nearest RACE_A (or days after it for recovery).
 PHASE_FROM_A_RACE: dict[str, dict[str, int]] = {
@@ -95,8 +95,8 @@ TAPER_WEEK_LOAD_PCT: dict[str, int] = {"days_out_8_to_14": 65, "days_out_0_to_7"
 POST_A_RECOVERY_LOAD_PCT = 50
 HARD_SESSION_INTENSITY_FACTOR = 0.85
 
-# Session bins by intensity factor (low inclusive, high exclusive). The
-# endurance / threshold edge is the hard-session line above.
+# Session bins by intensity factor (low inclusive, high exclusive): Coggan's
+# typical-IF bands. The endurance / threshold edge is the hard-session line above.
 INTENSITY_BINS: tuple[tuple[str, float, float], ...] = (
     ("recovery", 0.0, 0.75),
     ("endurance", 0.75, HARD_SESSION_INTENSITY_FACTOR),

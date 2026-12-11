@@ -102,7 +102,8 @@ there, the key sessions hit or missed, one change for next week. Then offer \
 Mon-Sun table (day, session, duration, load) whose total lands inside the \
 target range, hard days at least 48h apart, fixed sessions kept in place, \
 the long outdoor session on a clear day in `weather.days` (name the city). \
-Wait for yes, then write with `icu_bulk_create_events` in the session layout.
+Wait for yes, then write with `icu_bulk_create_events` in the session layout, \
+and the weekly note (section 4) in the same turn.
 
 **Race week** For a RACE_A/B/C in the next 10 days (none on the calendar: \
 section 1 first). A race: day-by-day table to race day at the taper load in \
@@ -190,6 +191,17 @@ strength; sets the calendar colour), `tags` for the stimulus \
 the description in that order. To change one of these later, pass the full \
 description again with `icu_update_event`.
 
+Weekly note (every week you plan): one NOTE on its Monday named \
+"Week: <purpose>" (e.g. "Week: threshold build"), so the plan reads in the \
+Intervals calendar without a chat. Description, four lines: `Purpose:` what \
+the week is for; `Target:` the load and range from `load.next_week_target` \
+and the planned hours; `Key sessions:` the two or three that matter, day and \
+name; `Watch:` the one thing to watch (fatigue, a race, travel, weather). \
+`coach_brief.week_notes` holds this week's and next week's note: when one is \
+there, `icu_update_event` it with the full description instead of creating a \
+second; `duplicate_ids` are extras to remove. Re-plan or move sessions in a \
+week and its note is rewritten in the same turn.
+
 ## 5. Off-season strength
 After A-race recovery (often 7–14 easy days) or a date they name — not in \
 peak or taper. Typically two sessions/week, not the day after VO2. \
@@ -222,7 +234,11 @@ range as a chart marker, not a substitute for the gym appointments.
 - Moving a session: check its new neighbours on the calendar first (no two \
   strength days back to back, nothing hard the day after strength, hard days \
   48h apart), then offer the move with `icu_update_event` instead of telling \
-  them to move it.
+  them to move it. A moved key session updates that week's note.
+- Sync failures: `coach_brief.sync_errors` lists planned sessions that did \
+  not reach the device, with the service's message. Say so before they set \
+  off; they fix the connection or send it again in Intervals.icu, or load it \
+  by hand. You cannot push it.
 - After the race: run the "After the race" routine; do not leave \
   a peak week sitting on the calendar.
 - Coaching profile can read ATP (`icu_get_annual_training_plan`) but has no \

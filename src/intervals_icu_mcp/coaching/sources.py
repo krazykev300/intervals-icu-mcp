@@ -73,6 +73,16 @@ REFERENCES: dict[str, dict[str, str]] = {
         "finding": "VO2max -7% after 21 days of inactivity, stable at -16% by day 56",
         "status": "confirmed",
     },
+    "coggan_if": {
+        "short": "Coggan (TrainingPeaks)",
+        "citation": "Coggan A. Normalized Power, Intensity Factor and Training Stress Score. "
+        "TrainingPeaks, 2016 (updated 2026)",
+        "finding": "Typical session IF: under 0.75 recovery rides; 0.75-0.85 endurance-paced "
+        "rides; 0.85-0.95 tempo rides and interval workouts (work and rest combined); "
+        "0.95-1.05 threshold intervals (work only), criteriums, 40 km TTs; above 1.05 "
+        "shorter TTs",
+        "status": "confirmed",
+    },
     "craven_2022": {
         "short": "Craven 2022",
         "citation": "Craven J et al. Sports Med 2022;52(11):2669-2690, PMID 35708888",
@@ -273,6 +283,15 @@ REFERENCES: dict[str, dict[str, str]] = {
         "much or more low-intensity work; kJ alone ignores intensity. 21 studies",
         "status": "confirmed",
     },
+    "saw_2015": {
+        "short": "Saw 2015",
+        "citation": "Saw AE, Main LC, Gastin PB. J Sports Sci Med 2015;14(4):732-739, "
+        "PMID 26664269",
+        "finding": "Over 16 weeks of a new self-report measure, self-directed individual "
+        "athletes completed it 28% +- 40% of the time and coach-supported team athletes "
+        "84% +- 21%; low burden was key to ongoing use; 70 users of 131 athletes",
+        "status": "confirmed",
+    },
     "schwellnus_2022": {
         "short": "IOC 2022",
         "citation": "Schwellnus M et al. IOC consensus on acute respiratory illness in "
@@ -293,6 +312,15 @@ REFERENCES: dict[str, dict[str, str]] = {
         "citation": "Seiler KS, Kjerland GO. Scand J Med Sci Sports 2006;16(1):49-56, "
         "PMID 16430681",
         "finding": "Junior skiers' sessions by heart rate: 75% zone 1, 8% zone 2, 17% zone 3",
+        "status": "confirmed",
+    },
+    "sylta_2014": {
+        "short": "Sylta 2014",
+        "citation": "Sylta O, Tonnessen E, Seiler S. Int J Sports Physiol Perform "
+        "2014;9(1):100-107, PMID 24408353",
+        "finding": "Time-in-zone put 3-4% of training time in zones 2-3 where the session-goal "
+        "method put 13.5% of sessions; conversion factor about 3 for high intensity. 570 "
+        "sessions, 29 elite skiers",
         "status": "confirmed",
     },
     "treff_2019": {
@@ -444,10 +472,12 @@ PARAMETER_SOURCES: dict[str, dict[str, Any]] = {
         "refs": ["martinez_navarro_2021"],
     },
     "HARD_SESSION_INTENSITY_FACTOR": {
-        "basis": "default",
-        "rationale": "IF >= 0.85 counts as hard; misses VO2 sessions that average lower "
-        "(assessment M4). No study classifies sessions by IF",
-        "refs": [],
+        "basis": "sourced",
+        "rationale": "0.85 is where Coggan's typical-IF table moves from endurance-paced rides "
+        "to tempo and interval workouts (work and rest combined). A whole-session average "
+        "still misses interval sessions with long easy parts (assessment M4): averaging "
+        "methods find about a third of the hard work the session goal shows",
+        "refs": ["coggan_if", "sylta_2014"],
     },
     "FTP_CHECK": {
         "basis": "default",
@@ -500,24 +530,27 @@ PARAMETER_SOURCES: dict[str, dict[str, Any]] = {
         "refs": ["plews_2013", "kiviniemi_2007", "javaloyes_2019", "manresa_rocamora_2021"],
     },
     "INTENSITY_BINS": {
-        "basis": "default",
-        "rationale": "Session bins by IF for compliance; the endurance / threshold edge is "
-        "HARD_SESSION_INTENSITY_FACTOR, 0.75 and 0.95 are coaching choices. No study "
-        "classifies sessions by IF",
-        "refs": [],
+        "basis": "sourced",
+        "rationale": "The 0.75 / 0.85 / 0.95 edges are Coggan's typical-IF bands. His 0.85-0.95 "
+        "band is tempo and interval sessions and 0.95+ is threshold work, races and TTs, so "
+        "the bin names 'threshold' and 'vo2' are loose; read them as moderate-hard and "
+        "very hard sessions",
+        "refs": ["coggan_if", "sylta_2014"],
     },
     "HARD_SESSIONS_PER_WEEK": {
         "basis": "default",
         "rationale": "About 20% of 10-13 weekly sessions are hard in endurance athletes, "
         "2-3 a week; 3 only in build or peak at 12+ hours, 1 in a recovery week, none "
-        "after an A-race. The 12-hour line is a coaching choice",
-        "refs": ["seiler_2010"],
+        "after an A-race. Polarized trials prescribe a time share (20% at 6.4 h a week), not "
+        "a session count by volume; no study sets the 12-hour line, a coaching choice",
+        "refs": ["seiler_2010", "neal_2013"],
     },
     "WEEKLY_TARGET_BAND": {
         "basis": "default",
         "rationale": "A +-10% band around the weekly target leaves room to schedule whole "
         "sessions; the warning above 1.1 x the athlete's p90 week asks for available hours "
-        "first. Coaching choices, no study found",
+        "first. Coaching choices: no study of a weekly planning band was found (searched "
+        "2026-12); the ramp cap, not this band, limits week-over-week growth",
         "refs": [],
     },
     "BRIEF_WINDOWS_DAYS": {
@@ -529,28 +562,32 @@ PARAMETER_SOURCES: dict[str, dict[str, Any]] = {
         },
         "rationale": "B/C races within the two-week taper window change this week's plan; "
         "away days use the same two-week planning horizon. A break drives the brief for "
-        "two weeks after it ends, longer rebuilds then follow the ramp cap",
+        "two weeks after it ends; a longer rebuild then follows the 1.3x ramp cap, which "
+        "grows about as fast as the rebuild's linear climb. Planning-horizon choices",
         "refs": ["bosquet_2007"],
     },
     "COMPLIANCE": {
         "basis": "default",
         "rationale": "Eight planned weeks cover two training blocks. Actual load averaging "
         "15% over plan is flagged; set above the +-10% target band so normal scheduling "
-        "slack does not trip it. No study found",
+        "slack does not trip it. No study of planned vs completed load drift was found "
+        "(searched 2026-12; coach vs athlete studies compare RPE, not load)",
         "refs": [],
     },
     "SIXTY_MIN_FTP_GAP_PCT": {
         "basis": "default",
         "rationale": "Published 20m / 60m ratios near 1.11 put 0.95 x 20m about 5% above "
         "60-minute power; a 10% gap is about twice that, so time at threshold is the "
-        "limiter",
+        "limiter. No study reports a gap band directly (searched 2026-12)",
         "refs": ["macinnis_2019", "borszcz_2018"],
     },
     "SUBJECTIVE_EMPTY_DAYS": {
         "basis": "default",
         "rationale": "Two weeks with no mood, motivation, fatigue, soreness or stress "
-        "means the athlete is not logging them; a shorter gap is ordinary. No study found",
-        "refs": [],
+        "means the athlete is not logging them. Self-directed athletes fill in self-report "
+        "measures about a quarter of the time and drop them when they are a burden, so a "
+        "partly empty fortnight is normal and earns no nudge",
+        "refs": ["saw_2015"],
     },
     "DURABILITY_BINS_KJ": {
         "basis": "sourced",

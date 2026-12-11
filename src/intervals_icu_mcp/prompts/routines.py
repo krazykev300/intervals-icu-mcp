@@ -39,7 +39,7 @@ ROUTINES: dict[str, Routine] = {
         title="Plan next week",
         heading="**Plan next week**",
         says="Plan my next week",
-        tools=("icu_bulk_create_events",),
+        tools=("icu_bulk_create_events", "icu_update_event"),
     ),
     "race_week": Routine(
         title="Race week",

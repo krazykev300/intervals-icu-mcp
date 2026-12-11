@@ -67,12 +67,21 @@ Every coach-written workout carries, in a fixed layout:
 
 **Done:** `purpose`, `fallback`, `carbs_per_hour`, `role`, `tags`, `indoor`, `external_id` on the event write tools; the playbook asks for them on every coach-written WORKOUT.
 
-### 1.2 The weekly note [now, S]
+### 1.2 The weekly note [done, unchecked live, S]
 
 A `NOTE` event on Monday, shown at the top of the week in the Intervals
 calendar: the week's purpose, the load and hours target, the two or three
 sessions that matter, and the one thing to watch. Rewritten when the week is
 re-planned. It makes the plan readable by someone who never opens Claude.
+
+**Done:** a playbook rule, not a tool. "Plan next week" writes a NOTE named
+`Week: <purpose>` on the Monday, in the same turn as the sessions, with four
+lines: `Purpose:`, `Target:` (load, range and hours), `Key sessions:`,
+`Watch:`. `coach_brief.week_notes` finds this week's and next week's note by
+that prefix anywhere in the week (newest id wins, `duplicate_ids` lists the
+rest), so a re-plan or a moved key session rewrites the note with
+`icu_update_event`. Not checked live: a model writing the note, and how a
+one-day NOTE on the Monday looks in the Intervals calendar.
 
 ### 1.3 Season plan in native objects [next, part of R2]
 
@@ -234,10 +243,18 @@ clear days and hours (against a synthetic event; nothing was written). Not yet
 checked: what an account without weather access gets (the brief then says
 `unavailable`).
 
-### 1.13 Sync failures surfaced [next, S]
+### 1.13 Sync failures surfaced [done, unchecked live, S]
 
 Planned events carry `push_errors` when a workout failed to reach a device.
 The brief should say so before the athlete finds out at the start of a ride.
+
+**Done:** `coach_brief.sync_errors` lists planned WORKOUTs from today on with
+`push_errors` (service, message, date). Today's and tomorrow's lead
+`coach_brief.flags`; later ones go to `flags_more`; a next action says to tell
+the athlete, who fixes the connection or sends it again in Intervals (the
+coach cannot push). Not checked live: a real `push_errors` payload, and
+whether Intervals clears it after a later successful push (if it does not,
+old failures would keep flagging).
 
 ## 2. The chat experience in Claude
 
@@ -674,10 +691,10 @@ Folded into the phases of the assessment's roadmap:
 |---|---|
 | 0 Corrections | Closed. Pace curve, run threshold unit, interval fields, intensity ratio, weight and date of birth, GPS longitude, discipline list. |
 | 1 Foundation | Closed. 1.1, 1.6, 1.7, 1.9, 2.2, 2.3, 5.2, 5.3, 5.4, 5.9; 1.6, 2.2, 2.3 and 5.2 still need a live check. |
-| 2 Strength, cross-training, rule base | 1.2, 2.4, 3.18 then 3.16, section 6 |
+| 2 Strength, cross-training, rule base | 2.4, 3.18 then 3.16, section 6; 1.2 done |
 | 3 Session quality | 1.4, 1.8, 1.10, 3.3, 3.4, 3.5, 3.14, 4.2; 1.12 and 3.12 done |
 | 4 Planning | 1.3, 1.5, 1.11, 2.7, 2.8, 3.6, 3.8 |
-| 5 Reach | 2.1, 2.5, 4.1, 4.3, 4.4, 5.1, 5.5, 5.6 |
+| 5 Reach | 2.1, 2.5, 4.1, 4.3, 4.4, 5.1, 5.5, 5.6; 1.13 done |
 | Later | 3.1, 3.2, 3.7, 3.9–3.11, 3.13, 3.15, 3.17, 4.5, 4.6, 5.7, 5.8 |
 
 ## 8. Technical follow-ups
@@ -915,7 +932,7 @@ secret). Checked live on the host: it found `intervals-icu.service` and its
 `.env`, and refused the secret already set. Not yet run live: a rotation that
 writes the file.
 
-### 8.14 Evidence for the 8.10 defaults [now, M]
+### 8.14 Evidence for the 8.10 defaults [done, M]
 
 For review. Evidence first: look for a study before keeping a value, and cite
 only what was read against PubMed or the publisher. 8.10 moved nine numbers
@@ -964,7 +981,34 @@ lane, since `sources.py` is a single registry.
   RMSSD, so changing the numbers alone would not match them: the fix is the
   method, which is assessment R8. The `READINESS_THRESHOLDS` rationale said
   the trials used 7-10 day baselines; corrected to 10 days to 4 weeks.
-- Still open: the rest of the table, from `INTENSITY_BINS` down.
+- **Owner decision (2026-12-10):** keep kJ. The bins stay 0 / 1000 / 2000 /
+  3000 kJ (Leo 2021) and the response keeps `durability.bins_kj`. kJ/kg is
+  an option for later, with 3.2 (durability as a tracked quality).
+- `INTENSITY_BINS` and `HARD_SESSION_INTENSITY_FACTOR`: now `sourced`. The
+  0.75 / 0.85 / 0.95 edges are Coggan's typical-IF bands (read on the
+  TrainingPeaks article he wrote, the publisher). His 0.85-0.95 band is tempo
+  and interval workouts, and 0.95+ is threshold work and races, so the bin
+  names `threshold` and `vo2` are loose; the labels were kept to avoid a
+  response change. Sylta et al. 2014 (PMID 24408353): averaging finds about a
+  third of the hard work the session goal shows, which is assessment M4.
+- `HARD_SESSIONS_PER_WEEK`: stays `default`. Polarized trials prescribe a
+  time share (Neal 2013: 20% at 6.4 h a week), not a session count by volume;
+  a 2025 meta-analysis (Cove et al., PMID 39788807) found no effect of weekly
+  volume on VO2max or time trials. No study sets the 12-hour line.
+- `SUBJECTIVE_EMPTY_DAYS`: stays `default`, now cites Saw et al. 2015
+  (PMID 26664269): self-directed individual athletes logged a new self-report
+  measure 28% of the time over 16 weeks. A partly empty fortnight is normal.
+- `WEEKLY_TARGET_BAND`, `COMPLIANCE`, `SIXTY_MIN_FTP_GAP_PCT`,
+  `BRIEF_WINDOWS_DAYS.away_ahead` and `.return_after_end`: kept as defaults,
+  no study found. Coach-vs-athlete studies (Inoue et al. 2022 meta-analysis,
+  PMID 35244801) compare RPE, not planned vs completed load, so they do not
+  bound `COMPLIANCE`. `return_after_end` stays 14 days: after it, the 1.3x
+  ramp cap grows the load about as fast as the rebuild's linear climb.
+- Foster 1998 (monotony and strain) was read on PubMed (PMID 9662690) and
+  its assessment row moved to confirmed; it is not cited by a constant yet
+  (1.5 and 3.8 would use it).
+
+**Done:** no value changed; `kb_version` 1.7.0. The table above is closed.
 
 ## Sources
 
