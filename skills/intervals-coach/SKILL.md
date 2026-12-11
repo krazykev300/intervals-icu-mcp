@@ -21,6 +21,7 @@ Each routine is a section of the playbook and also an MCP prompt on the connecto
 
 | They say | Routine | Prompt |
 | --- | --- | --- |
+| "I'm new here, set me up" | Get started | `get_started` |
 | "What should I do today?" | Morning check | `morning_check` |
 | "How did my week go?" | Review my week | `review_my_week` |
 | "Plan my next week" | Plan next week | `plan_next_week` |

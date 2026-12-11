@@ -23,6 +23,12 @@ class Routine:
 
 
 ROUTINES: dict[str, Routine] = {
+    "get_started": Routine(
+        title="Get started",
+        heading="**Get started**",
+        says="I'm new here, set me up",
+        tools=("icu_create_event", "icu_bulk_create_events"),
+    ),
     "morning_check": Routine(
         title="Morning check",
         heading="**Morning check**",
@@ -103,6 +109,15 @@ def _body(name: str, ask: str, detail: str = "") -> str:
     return "\n\n".join(parts)
 
 
+async def get_started() -> str:
+    """Get started: consent, a data audit, a short interview, then a first week."""
+    return _body(
+        "get_started",
+        "I am new to this coach. Set me up.",
+        "Ask one question per turn. Say once that this is a training aid, not a medical service.",
+    )
+
+
 async def morning_check() -> str:
     """Morning check: today's session, why, the rest of the week, and at most two flags."""
     return _body("morning_check", "What should I do today?")
@@ -159,6 +174,7 @@ async def i_have_45_minutes(minutes: str = "45", location: str = "") -> str:
 
 
 ROUTINE_PROMPTS: tuple[Callable[..., Coroutine[Any, Any, str]], ...] = (
+    get_started,
     morning_check,
     review_my_week,
     plan_next_week,

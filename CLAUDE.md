@@ -9,7 +9,7 @@ MCP (Model Context Protocol) server for Intervals.icu — this fork defaults to
 fitness, athlete-state, ATP read, curves, wellness, activities, streams/histograms,
 workout library).
 `full` restores the upstream catalog (63 / 66 / 60 with delete mode). 6 resources
-and 9 prompts (the named routines, `coach_with_goals`, `verify_setup`; `full`
+and 10 prompts (the named routines, `coach_with_goals`, `verify_setup`; `full`
 adds upstream's analysis set). Server `instructions` plus
 `intervals-icu://coaching-playbook` carry the coaching playbook (race → fitness
 → calendar); `coach_with_goals` returns the same text, and
