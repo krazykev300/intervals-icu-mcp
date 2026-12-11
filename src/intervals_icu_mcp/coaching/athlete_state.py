@@ -36,7 +36,7 @@ from .athlete_state_compute import (
     tsb_tolerance,
     weekly_fitness_series,
 )
-from .coach_brief import build_coach_brief, today_flags, training_focus
+from .coach_brief import MAX_TODAY_FLAGS, build_coach_brief, today_flags, training_focus
 from .data_quality import data_quality_report, is_strava_stub, stream_sensor_issues
 from .weather import fetch_forecast, weather_block
 
@@ -402,6 +402,8 @@ async def get_athlete_state(
                     gaps=analysis["gaps"],
                 )
             )
+            if fetch_errors:
+                mark_partial(analysis["coach_brief"], fetch_errors)
 
             metadata: dict[str, Any] = {
                 "include": sorted(blocks),
@@ -432,6 +434,48 @@ async def get_athlete_state(
 
 
 T = TypeVar("T")
+
+
+# What the brief loses when one source fails, in the athlete's terms.
+_PARTIAL_EFFECTS: dict[str, str] = {
+    "events": "the calendar: today's plan, races, away days and illness windows",
+    "activities": "completed sessions: weekly load, the next-week target and compliance",
+    "wellness": "fitness, form and readiness (CTL, TSB, HRV, sleep)",
+    "power_curves": "best efforts and the FTP check",
+    "sport_settings": "thresholds and zones",
+}
+
+
+def mark_partial(brief: dict[str, Any], fetch_errors: list[str]) -> None:
+    """Name the sources Intervals did not return, and stop the brief reading as whole.
+
+    A failed read leaves its input empty, so without this the brief would say
+    "nothing planned today" when the calendar simply did not load.
+    """
+    failed = [error.split(":", 1)[0] for error in fetch_errors]
+    brief["partial"] = {
+        "failed_sources": failed,
+        "affects": {name: _PARTIAL_EFFECTS.get(name, name) for name in failed},
+        "errors": fetch_errors,
+    }
+    actions: list[str] = brief.get("next_actions", [])
+    if "events" in failed:
+        actions = [a for a in actions if not a.startswith("Nothing planned today")]
+    lead = (
+        f"Intervals.icu did not return {', '.join(failed)} on this call, so the brief is "
+        "partial (partial.affects). Say so in one line, do not fill the gap from memory, "
+        "and call icu_get_athlete_state again in a minute before planning or writing events."
+    )
+    brief["next_actions"] = [lead, *actions]
+    flags: list[str] = [f"Partial brief: no {', '.join(failed)} from Intervals.icu."]
+    flags += brief.get("flags", [])
+    flags += brief.get("flags_more", [])
+    brief["flags"] = flags[:MAX_TODAY_FLAGS]
+    if flags[MAX_TODAY_FLAGS:]:
+        brief["flags_more"] = flags[MAX_TODAY_FLAGS:]
+    brief["provenance"]["missing_inputs"] = sorted(
+        {*brief["provenance"].get("missing_inputs", []), *(f"fetch.{name}" for name in failed)}
+    )
 
 
 def _unwrap(

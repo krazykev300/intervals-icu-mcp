@@ -388,6 +388,34 @@ class TestGetAthleteStateTool:
         assert "calendar.goal_events" in fields
         assert "calendar.phase_context" in fields
 
+    async def test_failed_calendar_makes_a_partial_brief(
+        self, mock_config, respx_mock, monkeypatch
+    ):
+        from intervals_icu_mcp import client as client_module
+
+        async def _no_sleep(_seconds: float) -> None:
+            return None
+
+        monkeypatch.setattr(client_module.asyncio, "sleep", _no_sleep)
+        respx_mock.get("/athlete/i123456/wellness").mock(return_value=Response(200, json=[]))
+        respx_mock.get("/athlete/i123456/events").mock(return_value=Response(503))
+        respx_mock.get("/athlete/i123456/activities").mock(return_value=Response(200, json=[]))
+        respx_mock.get("/athlete/i123456/power-curves").mock(
+            return_value=Response(200, json={"list": []})
+        )
+        respx_mock.get("/athlete/i123456/sport-settings").mock(return_value=Response(200, json=[]))
+
+        result = await get_athlete_state(ctx=_ctx(mock_config))
+        response = json.loads(result)
+        brief = response["analysis"]["coach_brief"]
+        assert brief["partial"]["failed_sources"] == ["events"]
+        assert "calendar" in brief["partial"]["affects"]["events"]
+        assert brief["next_actions"][0].startswith("Intervals.icu did not return events")
+        assert not any(a.startswith("Nothing planned today") for a in brief["next_actions"])
+        assert brief["flags"][0] == "Partial brief: no events from Intervals.icu."
+        assert "fetch.events" in brief["provenance"]["missing_inputs"]
+        assert response["metadata"]["partial_errors"][0].startswith("events:")
+
     async def test_durability_include_bins_from_streams(self, mock_config, respx_mock):
         _durability_cache.clear()
         respx_mock.get("/athlete/i123456/activities").mock(

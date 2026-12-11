@@ -613,7 +613,7 @@ Weekly, from the tool-call log: how often the state call came first, how often
 writes skipped the dry run, how many validator warnings were returned and
 overruled, error rates by tool. This is the eval harness running on real use.
 
-### 5.6 Rate limits and resilience [next, S]
+### 5.6 Rate limits and resilience [done, unchecked live, S]
 
 Back off and retry on Intervals rate-limit and server errors, cap concurrent
 requests per athlete, and degrade to a partial brief with the failure named.
@@ -626,6 +626,19 @@ token calls do not use the app quota. Count the calls one
 up to 12 stream checks, durability) plus the 5-minute token check, and log a
 warning before the daily budget runs out. Plenty for a few friends; it matters
 before inviting a group.
+
+**Done:** `request_budget.py` and `client.py`. GET requests retry twice (1 s,
+2 s) on 502 / 503 / 504 and on transport errors; writes and 500s are not
+retried. The 429 backoff from #38 is unchanged. Each credential-and-athlete
+pair has at most 4 requests in flight (one state call makes up to 19: the
+profile, six sources, 12 stream checks). OAuth requests and the token check
+are counted process-wide against 8,000 a UTC day and 2,500 per 15 minutes,
+with one logged warning per window at 80%; the daily figure is the minimum,
+since Manage App raises it to 100 per user above 80 users. A failed source
+makes `coach_brief.partial` (failed sources, what each affects), a leading
+next action and flag, and drops "Nothing planned today" when the calendar
+failed. Not checked live: the warning on a real host's logs, and a real
+gateway error.
 
 ### 5.7 Other clients [later, S]
 
@@ -677,7 +690,7 @@ Folded into the phases of the assessment's roadmap:
 | 2 Strength, cross-training, rule base | 1.2, 2.4, 3.18 then 3.16, section 6 |
 | 3 Session quality | 1.4, 1.8, 1.10, 3.3, 3.4, 3.5, 3.14, 4.2; 1.12 and 3.12 done |
 | 4 Planning | 1.3, 1.5, 1.11, 2.7, 2.8, 3.6, 3.8 |
-| 5 Reach | 2.1, 2.5, 4.1, 4.3, 4.4, 5.1, 5.5, 5.6 |
+| 5 Reach | 2.1, 2.5, 4.1, 4.3, 4.4, 5.1, 5.5; 5.6 done |
 | Later | 3.1, 3.2, 3.7, 3.9–3.11, 3.13, 3.15, 3.17, 4.5, 4.6, 5.7, 5.8 |
 
 ## 8. Technical follow-ups

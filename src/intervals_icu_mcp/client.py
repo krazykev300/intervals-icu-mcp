@@ -27,6 +27,7 @@ from .models import (
     Wellness,
     Workout,
 )
+from .request_budget import app_quota, athlete_slot
 
 
 class ICUAPIError(Exception):
@@ -70,6 +71,13 @@ class ICUClient:
     RATE_LIMIT_RETRIES = 2
     RATE_LIMIT_DEFAULT_WAIT_SECONDS = 2.0
     RATE_LIMIT_MAX_WAIT_SECONDS = 10.0
+
+    # A read that hits a gateway error or a dropped connection is retried with
+    # a short backoff. Writes are not: the server may have applied them.
+    TRANSIENT_STATUS = frozenset({502, 503, 504})
+    TRANSIENT_RETRIES = 2
+    TRANSIENT_BASE_WAIT_SECONDS = 1.0
+    RETRY_METHODS = frozenset({"GET", "HEAD"})
 
     def __init__(self, config: ICUConfig):
         """Initialize the Intervals.icu API client.
@@ -132,17 +140,8 @@ class ICUClient:
             raise RuntimeError("Client not initialized. Use async context manager.")
 
         try:
-            response = await self._client.request(method, endpoint, **kwargs)
-            attempt = 0
-            while response.status_code == 429 and attempt < self.RATE_LIMIT_RETRIES:
-                wait = retry_after_seconds(response)
-                if wait is None:
-                    wait = self.RATE_LIMIT_DEFAULT_WAIT_SECONDS * (2**attempt)
-                if wait > self.RATE_LIMIT_MAX_WAIT_SECONDS:
-                    break
-                await asyncio.sleep(wait)
-                attempt += 1
-                response = await self._client.request(method, endpoint, **kwargs)
+            async with athlete_slot(self.config):
+                response = await self._send_with_retries(method, endpoint, **kwargs)
 
             # Handle specific error codes
             if response.status_code == 401:
@@ -188,6 +187,45 @@ class ICUClient:
             ) from e
         except httpx.RequestError as e:
             raise ICUAPIError(f"Request failed: {str(e)}") from e
+
+    async def _send(self, method: str, endpoint: str, **kwargs: Any) -> httpx.Response:
+        assert self._client is not None
+        if self.config.intervals_icu_access_token:
+            app_quota.record()
+        return await self._client.request(method, endpoint, **kwargs)
+
+    async def _send_with_retries(self, method: str, endpoint: str, **kwargs: Any) -> httpx.Response:
+        """Send once, then retry 429 (any method) and transient failures (reads only)."""
+        retry_transient = method.upper() in self.RETRY_METHODS
+        rate_attempt = 0
+        transient_attempt = 0
+        while True:
+            try:
+                response = await self._send(method, endpoint, **kwargs)
+            except httpx.TransportError:
+                if not retry_transient or transient_attempt >= self.TRANSIENT_RETRIES:
+                    raise
+                await asyncio.sleep(self.TRANSIENT_BASE_WAIT_SECONDS * (2**transient_attempt))
+                transient_attempt += 1
+                continue
+            if response.status_code == 429 and rate_attempt < self.RATE_LIMIT_RETRIES:
+                wait = retry_after_seconds(response)
+                if wait is None:
+                    wait = self.RATE_LIMIT_DEFAULT_WAIT_SECONDS * (2**rate_attempt)
+                if wait > self.RATE_LIMIT_MAX_WAIT_SECONDS:
+                    return response
+                await asyncio.sleep(wait)
+                rate_attempt += 1
+                continue
+            if (
+                response.status_code in self.TRANSIENT_STATUS
+                and retry_transient
+                and transient_attempt < self.TRANSIENT_RETRIES
+            ):
+                await asyncio.sleep(self.TRANSIENT_BASE_WAIT_SECONDS * (2**transient_attempt))
+                transient_attempt += 1
+                continue
+            return response
 
     # ==================== Athlete Endpoints ====================
 
