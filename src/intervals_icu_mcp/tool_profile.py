@@ -103,6 +103,7 @@ def install_tool_profile_filter(mcp: FastMCP, profile: ToolProfile) -> None:
 # `full`; they point at tools and habits the coaching playbook replaces.
 COACHING_PROMPTS: frozenset[str] = frozenset(
     {
+        "get_started",
         "morning_check",
         "review_my_week",
         "plan_next_week",

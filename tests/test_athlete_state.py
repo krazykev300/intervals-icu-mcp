@@ -388,6 +388,43 @@ class TestGetAthleteStateTool:
         assert "calendar.goal_events" in fields
         assert "calendar.phase_context" in fields
 
+    async def test_new_athlete_gets_onboarding_first(self, mock_config, respx_mock):
+        respx_mock.get("/athlete/i123456/wellness").mock(return_value=Response(200, json=[]))
+        respx_mock.get("/athlete/i123456/events").mock(return_value=Response(200, json=[]))
+        respx_mock.get("/athlete/i123456/activities").mock(return_value=Response(200, json=[]))
+        respx_mock.get("/athlete/i123456/power-curves").mock(
+            return_value=Response(200, json={"list": []})
+        )
+        respx_mock.get("/athlete/i123456/sport-settings").mock(return_value=Response(200, json=[]))
+
+        response = json.loads(await get_athlete_state(ctx=_ctx(mock_config)))
+        brief = response["analysis"]["coach_brief"]
+        assert brief["onboarding"]["questions"][0]["id"] == "goal"
+        assert brief["next_actions"][0].startswith("New to this coach")
+        assert "follow_ups" not in brief
+        assert brief["provenance"]["values"]["onboarding"]["rule_id"] == "onboarding_audit.v1"
+
+    async def test_coach_written_week_ends_onboarding(self, mock_config, respx_mock):
+        coach_event = {
+            "id": 7,
+            "start_date_local": "2026-11-20T00:00:00",
+            "category": "WORKOUT",
+            "name": "Endurance",
+            "external_id": "coach-abc",
+        }
+        respx_mock.get("/athlete/i123456/wellness").mock(return_value=Response(200, json=[]))
+        respx_mock.get("/athlete/i123456/events").mock(
+            return_value=Response(200, json=[coach_event])
+        )
+        respx_mock.get("/athlete/i123456/activities").mock(return_value=Response(200, json=[]))
+        respx_mock.get("/athlete/i123456/power-curves").mock(
+            return_value=Response(200, json={"list": []})
+        )
+        respx_mock.get("/athlete/i123456/sport-settings").mock(return_value=Response(200, json=[]))
+
+        response = json.loads(await get_athlete_state(ctx=_ctx(mock_config)))
+        assert "onboarding" not in response["analysis"]["coach_brief"]
+
     async def test_durability_include_bins_from_streams(self, mock_config, respx_mock):
         _durability_cache.clear()
         respx_mock.get("/athlete/i123456/activities").mock(

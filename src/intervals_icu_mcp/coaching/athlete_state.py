@@ -38,6 +38,7 @@ from .athlete_state_compute import (
 )
 from .coach_brief import build_coach_brief, today_flags, training_focus
 from .data_quality import data_quality_report, is_strava_stub, stream_sensor_issues
+from .onboarding import onboarding_block
 from .weather import fetch_forecast, weather_block
 
 VALID_INCLUDE = frozenset(
@@ -402,6 +403,19 @@ async def get_athlete_state(
                     gaps=analysis["gaps"],
                 )
             )
+            onboarding = onboarding_block(
+                events=events,
+                activities=activities,
+                wellness=wellness,
+                settings=settings,
+                today=today,
+                lookback_days=lookback_days,
+                has_goal=bool({"a_race", "focus"} & set(analysis["coach_brief"]["phase"])),
+                weekly_hours=constraints.get("typical_weekly_hours"),
+                privacy_url=config.intervals_icu_privacy_url.strip() or None,
+            )
+            if onboarding:
+                mark_onboarding(analysis["coach_brief"], onboarding)
 
             metadata: dict[str, Any] = {
                 "include": sorted(blocks),
@@ -432,6 +446,34 @@ async def get_athlete_state(
 
 
 T = TypeVar("T")
+
+
+def mark_onboarding(brief: dict[str, Any], onboarding: dict[str, Any]) -> None:
+    """Put the Get started routine ahead of everything else for a new athlete."""
+    brief["onboarding"] = onboarding
+    brief["next_actions"] = [
+        "New to this coach (coach_brief.onboarding): run the Get started routine first. "
+        "Consent points once, the data audit in a few lines, then onboarding.questions "
+        "one per turn, then propose a first week and write it on a yes.",
+        *brief.get("next_actions", []),
+    ]
+    # The goal question replaces the A-race follow-up.
+    brief.pop("follow_ups", None)
+    brief["provenance"]["values"]["onboarding"] = {
+        "kind": "computed",
+        "rule_id": "onboarding_audit.v1",
+        "inputs": [
+            "events.external_id",
+            "events.tags",
+            "activities.type",
+            "activities.icu_average_watts",
+            "activities.average_heartrate",
+            "activities.source",
+            "wellness.hrv",
+            "wellness.sleepSecs",
+            "sport_settings.thresholds",
+        ],
+    }
 
 
 def _unwrap(

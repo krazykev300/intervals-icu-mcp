@@ -42,8 +42,9 @@ class TestRoutineIndex:
     def test_every_routine_has_a_prompt_and_the_reverse(self):
         assert {fn.__name__ for fn in ROUTINE_PROMPTS} == set(ROUTINES)
 
-    def test_the_seven_backlog_routines(self):
+    def test_the_backlog_routines(self):
         assert set(ROUTINES) == {
+            "get_started",
             "morning_check",
             "review_my_week",
             "plan_next_week",

@@ -304,7 +304,7 @@ those plus `coach_with_goals` and `verify_setup`; upstream's analysis prompts
 remain in `full`. "I have 45 minutes" is a playbook routine for now; the
 `icu_suggest_session` tool is still 2.8. Not checked with a live model.
 
-### 2.4 Onboarding in ten minutes [now, M]
+### 2.4 Onboarding in ten minutes [done, unchecked live, M]
 
 For a new athlete, in order:
 
@@ -314,6 +314,21 @@ For a new athlete, in order:
 3. The interview, one question per turn, skipping what the data already
    answers.
 4. A first week proposed and, on approval, written.
+
+**Done:** the "Get started" routine and `get_started` prompt, fed by
+`coach_brief.onboarding` (`coaching/onboarding.py`). It appears while no
+coach-written event (a `coach-` external id or a `role:` tag) is in the
+fetched window, and writing the first week with roles ends it. It carries the
+consent points with the privacy link, a data audit that only counts what
+Intervals holds (no new coaching numbers), and the interview questions the data
+does not answer, in order: goal (skipped with a RACE_A or Focus note), time
+(quoting the observed weekly hours), fixed sessions, health (age and pregnancy
+included; under 18 or pregnant means no intensity), kit (only what the data has
+not shown). Answers other than the goal stay in the chat client's memory.
+Covers section 6's "not a medical service, once, at onboarding". Checked
+against the owner's live calendar (read only, 2026-12-10): sessions carry
+`role:` tags from 2026-11-30, so onboarding does not appear for the owner.
+Not checked live: a model running the routine end to end with a new athlete.
 
 ### 2.5 Tool results built for two readers [next, M]
 
@@ -691,7 +706,7 @@ Folded into the phases of the assessment's roadmap:
 |---|---|
 | 0 Corrections | Closed. Pace curve, run threshold unit, interval fields, intensity ratio, weight and date of birth, GPS longitude, discipline list. |
 | 1 Foundation | Closed. 1.1, 1.6, 1.7, 1.9, 2.2, 2.3, 5.2, 5.3, 5.4, 5.9; 1.6, 2.2, 2.3 and 5.2 still need a live check. |
-| 2 Strength, cross-training, rule base | 2.4, 3.18 then 3.16, section 6; 1.2 done |
+| 2 Strength, cross-training, rule base | 3.18 then 3.16, section 6; 1.2 and 2.4 done |
 | 3 Session quality | 1.4, 1.8, 1.10, 3.3, 3.4, 3.5, 3.14, 4.2; 1.12 and 3.12 done |
 | 4 Planning | 1.3, 1.5, 1.11, 2.7, 2.8, 3.6, 3.8 |
 | 5 Reach | 2.1, 2.5, 4.1, 4.3, 4.4, 5.1, 5.5, 5.6; 1.13 done |
