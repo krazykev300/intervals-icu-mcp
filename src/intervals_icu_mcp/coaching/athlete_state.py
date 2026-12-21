@@ -403,19 +403,23 @@ async def get_athlete_state(
                     gaps=analysis["gaps"],
                 )
             )
-            onboarding = onboarding_block(
-                events=events,
-                activities=activities,
-                wellness=wellness,
-                settings=settings,
-                today=today,
-                lookback_days=lookback_days,
-                has_goal=bool({"a_race", "focus"} & set(analysis["coach_brief"]["phase"])),
-                weekly_hours=constraints.get("typical_weekly_hours"),
-                privacy_url=config.intervals_icu_privacy_url.strip() or None,
-            )
-            if onboarding:
-                mark_onboarding(analysis["coach_brief"], onboarding)
+            # A failed read looks like an empty one: without the calendar, every
+            # athlete looks new, and without the rest the audit reports no data.
+            failed_sources = {error.split(":", 1)[0] for error in fetch_errors}
+            if not failed_sources & _ONBOARDING_SOURCES:
+                onboarding = onboarding_block(
+                    events=events,
+                    activities=activities,
+                    wellness=wellness,
+                    settings=settings,
+                    today=today,
+                    lookback_days=lookback_days,
+                    has_goal=bool({"a_race", "focus"} & set(analysis["coach_brief"]["phase"])),
+                    weekly_hours=constraints.get("typical_weekly_hours"),
+                    privacy_url=config.intervals_icu_privacy_url.strip() or None,
+                )
+                if onboarding:
+                    mark_onboarding(analysis["coach_brief"], onboarding)
 
             metadata: dict[str, Any] = {
                 "include": sorted(blocks),
@@ -446,6 +450,10 @@ async def get_athlete_state(
 
 
 T = TypeVar("T")
+
+
+# The reads onboarding judges the athlete by.
+_ONBOARDING_SOURCES = {"events", "activities", "wellness", "sport_settings"}
 
 
 def mark_onboarding(brief: dict[str, Any], onboarding: dict[str, Any]) -> None:

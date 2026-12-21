@@ -404,6 +404,19 @@ class TestGetAthleteStateTool:
         assert "follow_ups" not in brief
         assert brief["provenance"]["values"]["onboarding"]["rule_id"] == "onboarding_audit.v1"
 
+    async def test_failed_calendar_does_not_start_onboarding(self, mock_config, respx_mock):
+        respx_mock.get("/athlete/i123456/wellness").mock(return_value=Response(200, json=[]))
+        respx_mock.get("/athlete/i123456/events").mock(return_value=Response(500))
+        respx_mock.get("/athlete/i123456/activities").mock(return_value=Response(200, json=[]))
+        respx_mock.get("/athlete/i123456/power-curves").mock(
+            return_value=Response(200, json={"list": []})
+        )
+        respx_mock.get("/athlete/i123456/sport-settings").mock(return_value=Response(200, json=[]))
+
+        response = json.loads(await get_athlete_state(ctx=_ctx(mock_config)))
+        assert response["metadata"]["partial_errors"][0].startswith("events:")
+        assert "onboarding" not in response["analysis"]["coach_brief"]
+
     async def test_coach_written_week_ends_onboarding(self, mock_config, respx_mock):
         coach_event = {
             "id": 7,
