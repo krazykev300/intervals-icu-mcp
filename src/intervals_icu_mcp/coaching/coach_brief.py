@@ -43,10 +43,12 @@ _RETURN_LOOKBACK_DAYS = BRIEF_WINDOWS_DAYS["return_after_end"]
 # A "Focus: ..." NOTE with no end date stops the A-race question for this long.
 FOCUS_NOTE_DAYS = 120
 FOCUS_PREFIX = "focus:"
+# The weekly note is a NOTE named "Week: <purpose>" inside the Monday-Sunday week.
+WEEK_NOTE_PREFIX = "week:"
 MAX_TODAY_FLAGS = 2
 _WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 _RUN_TYPES = frozenset({"Run", "VirtualRun", "TrailRun"})
-ENGINE_VERSION = "1.2.0"
+ENGINE_VERSION = "1.3.0"
 
 
 def intensity_factor(value: float | None) -> float | None:
@@ -198,6 +200,81 @@ def training_focus(events: list[Event], today: date) -> dict[str, Any] | None:
         if best is None or item["since"] > best["since"]:
             best = item
     return best
+
+
+def week_notes(events: list[Event], today: date) -> dict[str, Any]:
+    """The `Week: ...` NOTE for this week and next week, when there is one.
+
+    Matched by name prefix anywhere in the Monday-Sunday week, so a note the
+    athlete moved a day still counts. ATP-generated week notes have their own
+    names and are not matched. With several, the newest id wins and the rest
+    are listed so the coach can remove duplicates.
+    """
+    this_monday = _week_start(today)
+    weeks = {"this_week": this_monday, "next_week": this_monday + timedelta(days=7)}
+    found: dict[str, list[Event]] = {key: [] for key in weeks}
+    for event in events:
+        if event.category != "NOTE" or not event.name:
+            continue
+        if not event.name.strip().lower().startswith(WEEK_NOTE_PREFIX):
+            continue
+        monday = _week_start(parse_iso_date(event.start_date_local))
+        for key, start in weeks.items():
+            if monday == start:
+                found[key].append(event)
+    result: dict[str, Any] = {}
+    for key, matches in found.items():
+        if not matches:
+            continue
+        matches.sort(key=lambda e: e.id, reverse=True)
+        note = matches[0]
+        item: dict[str, Any] = {
+            "id": note.id,
+            "name": note.name.strip() if note.name else note.name,
+            "date": parse_iso_date(note.start_date_local).isoformat(),
+        }
+        if len(matches) > 1:
+            item["duplicate_ids"] = [e.id for e in matches[1:]]
+        result[key] = item
+    return result
+
+
+def sync_errors(events: list[Event], today: date) -> list[dict[str, Any]]:
+    """Planned sessions from today on whose push to a device service failed."""
+    items: list[dict[str, Any]] = []
+    for event in events:
+        if event.category != "WORKOUT" or not event.push_errors:
+            continue
+        day = parse_iso_date(event.start_date_local)
+        if day < today:
+            continue
+        errors = [
+            {key: err[key] for key in ("service", "message", "date") if err.get(key)}
+            for err in event.push_errors
+        ]
+        items.append(
+            {
+                "id": event.id,
+                "name": event.name,
+                "date": day.isoformat(),
+                "days_out": (day - today).days,
+                "errors": errors,
+            }
+        )
+    items.sort(key=lambda i: (i["date"], i["id"]))
+    return items
+
+
+def _sync_error_line(item: dict[str, Any]) -> str:
+    services = sorted({e["service"] for e in item["errors"] if e.get("service")})
+    where = " / ".join(services) if services else "the device service"
+    when = "today" if item["days_out"] == 0 else f"on {item['date']}"
+    message = next((e["message"] for e in item["errors"] if e.get("message")), None)
+    reason = f" ({message})" if message else ""
+    return (
+        f"{item['name']} {when} did not reach {where}{reason}: it will not be on the "
+        "device unless it is sent again or loaded by hand."
+    )
 
 
 def away_days(events: list[Event], today: date) -> list[dict[str, Any]]:
@@ -354,10 +431,13 @@ def today_flags(
 ) -> dict[str, list[str]]:
     """Rank flags for a daily answer: the top two go in `flags`, the rest wait.
 
-    Order: things that change this week's plan first, then settings that skew
-    load numbers, then logging gaps.
+    Order: a session today or tomorrow that never reached the device, then
+    things that change this week's plan, then settings that skew load numbers,
+    then logging gaps, then later sync failures.
     """
     ranked: list[str] = []
+    unsynced: list[dict[str, Any]] = brief.get("sync_errors", [])
+    ranked.extend(_sync_error_line(item) for item in unsynced if item["days_out"] <= 1)
     phase: dict[str, Any] = brief.get("phase", {})
     races: list[dict[str, Any]] = phase.get("b_c_races_within_14d", [])
     for race in races:
@@ -390,6 +470,7 @@ def today_flags(
             ranked.append(
                 "How-you-feel wellness fields are empty: offer to log them after the session."
             )
+    ranked.extend(_sync_error_line(item) for item in unsynced if item["days_out"] > 1)
     result = {"flags": ranked[:MAX_TODAY_FLAGS]}
     if ranked[MAX_TODAY_FLAGS:]:
         result["flags_more"] = ranked[MAX_TODAY_FLAGS:]
@@ -545,6 +626,10 @@ def build_coach_brief(
     away = away_days(events, today)
     if away:
         brief["away"] = away
+    unsynced = sync_errors(events, today)
+    if unsynced:
+        brief["sync_errors"] = unsynced
+    brief["week_notes"] = week_notes(events, today)
 
     b_c_soon = [
         {
@@ -759,6 +844,11 @@ def _brief_provenance(
                 "methodology.weather",
             ],
         }
+    if "sync_errors" in brief:
+        values["sync_errors"] = {
+            "kind": "intervals_field",
+            "inputs": ["events.push_errors", "events.start_date_local"],
+        }
     if "away" in brief:
         values["away"] = {
             "kind": "intervals_field",
@@ -840,6 +930,14 @@ def _next_actions(*, brief: dict[str, Any], phase: str, recovery_due: bool) -> l
         )
     elif today["action"] in ("recovery_or_rest", "swap_hard_for_endurance"):
         actions.append(f"Tell them today's call first: {today['why']}.")
+    unsynced: list[dict[str, Any]] = brief.get("sync_errors", [])
+    if unsynced:
+        actions.append(
+            f"{len(unsynced)} planned session(s) did not reach the athlete's device "
+            "(sync_errors): say which and the service's message before they set off. They "
+            "fix the connection or send it again in Intervals.icu, or load it by hand; you "
+            "cannot push it."
+        )
     if not today["planned"] and not today.get("already_done"):
         actions.append(
             "Nothing planned today: propose one session that fits load.next_week_target "

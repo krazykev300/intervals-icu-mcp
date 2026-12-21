@@ -72,3 +72,18 @@ class TestCoachingPlaybook:
             "icu_log_session",
         ):
             assert needle in COACHING_PLAYBOOK
+
+    def test_playbook_weekly_note_and_sync_errors(self):
+        for needle in (
+            "Weekly note (every week you plan)",
+            '"Week: <purpose>"',
+            "`Purpose:`",
+            "`Target:`",
+            "`Key sessions:`",
+            "`Watch:`",
+            "coach_brief.week_notes",
+            "`duplicate_ids`",
+            "the weekly note (section 4) in the same turn",
+            "coach_brief.sync_errors",
+        ):
+            assert needle in COACHING_PLAYBOOK
