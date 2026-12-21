@@ -18,8 +18,10 @@ from intervals_icu_mcp.coaching.coach_brief import (
     intensity_factor,
     select_distribution,
     select_ramp_tier,
+    sync_errors,
     today_flags,
     training_focus,
+    week_notes,
     weeks_since_recovery,
 )
 from intervals_icu_mcp.models import ActivitySummary, Event
@@ -89,8 +91,8 @@ class TestProvenance:
 
         assert first == second
         provenance = first["provenance"]
-        assert provenance["engine_version"] == "1.2.0"
-        assert provenance["kb_version"] == "1.6.0"
+        assert provenance["engine_version"] == "1.3.0"
+        assert provenance["kb_version"] == "1.7.0"
         assert provenance["values"]["load"]["rule_id"] == "weekly_load_target.v1"
         assert provenance["values"]["phase"]["source"] == "unspecified"
 
@@ -637,3 +639,86 @@ class TestUnloggedBreak:
 
         assert "returning" not in brief
         assert "no completed week with load" in brief["load"]["next_week_target"]["basis"]
+
+
+def _push_error(message: str = "Workout too long for device") -> list[dict[str, str]]:
+    return [{"service": "GARMIN", "message": message, "date": "2026-11-16T06:00:00Z"}]
+
+
+class TestSyncErrors:
+    def test_lists_future_workouts_with_push_errors(self):
+        today_ride = _event(TODAY, "WORKOUT", name="Threshold", push_errors=_push_error())
+        past = _event(TODAY - timedelta(days=1), "WORKOUT", push_errors=_push_error())
+        note = _event(TODAY + timedelta(days=1), "NOTE", push_errors=_push_error())
+        clean = _event(TODAY + timedelta(days=2), "WORKOUT")
+        items = sync_errors([clean, note, past, today_ride], TODAY)
+        assert items == [
+            {
+                "id": today_ride.id,
+                "name": "Threshold",
+                "date": TODAY.isoformat(),
+                "days_out": 0,
+                "errors": _push_error(),
+            }
+        ]
+
+    def test_brief_flags_today_first_and_names_service(self):
+        ride = _event(TODAY, "WORKOUT", name="Threshold", push_errors=_push_error())
+        brief = _brief(events=[ride, _event(TODAY + timedelta(days=5), "RACE_B", name="Crit")])
+        assert brief["sync_errors"][0]["id"] == ride.id
+        assert brief["provenance"]["values"]["sync_errors"]["inputs"][0] == "events.push_errors"
+        assert any("did not reach" in a for a in brief["next_actions"])
+        flags = today_flags(brief=brief, ftp_check=None, gaps=None)["flags"]
+        assert flags[0].startswith("Threshold today did not reach GARMIN")
+        assert "Workout too long for device" in flags[0]
+        assert flags[1].startswith("RACE_B Crit")
+
+    def test_later_sync_failure_waits_in_flags_more(self):
+        later = _event(
+            TODAY + timedelta(days=4), "WORKOUT", name="Long ride", push_errors=_push_error()
+        )
+        brief = _brief(events=[later], activities=_weeks([500, 520, 300, 520]))
+        result = today_flags(brief=brief, ftp_check=None, gaps=None)
+        assert result["flags"][0].startswith("Long ride on ")
+
+    def test_no_errors_no_key(self):
+        brief = _brief(events=[_event(TODAY, "WORKOUT")])
+        assert "sync_errors" not in brief
+        assert "sync_errors" not in brief["provenance"]["values"]
+
+
+class TestWeekNotes:
+    def test_this_and_next_week_by_prefix(self):
+        this_week = _event(TODAY, "NOTE", name="Week: build threshold")
+        moved = _event(TODAY + timedelta(days=8), "NOTE", name="week: recovery")
+        other = _event(TODAY + timedelta(days=1), "NOTE", name="Bike fit")
+        focus = _event(TODAY, "NOTE", name="Focus: gravel")
+        notes = week_notes([this_week, moved, other, focus], TODAY)
+        assert notes == {
+            "this_week": {
+                "id": this_week.id,
+                "name": "Week: build threshold",
+                "date": TODAY.isoformat(),
+            },
+            "next_week": {
+                "id": moved.id,
+                "name": "week: recovery",
+                "date": (TODAY + timedelta(days=8)).isoformat(),
+            },
+        }
+
+    def test_duplicates_are_named(self):
+        first = Event.model_validate(
+            {"id": 1, "start_date_local": TODAY.isoformat(), "name": "Week: a", "category": "NOTE"}
+        )
+        second = Event.model_validate(
+            {"id": 2, "start_date_local": TODAY.isoformat(), "name": "Week: b", "category": "NOTE"}
+        )
+        notes = week_notes([first, second], TODAY)
+        assert notes["this_week"]["id"] == 2
+        assert notes["this_week"]["duplicate_ids"] == [1]
+
+    def test_brief_always_carries_the_key(self):
+        assert _brief()["week_notes"] == {}
+        last_week = _event(TODAY - timedelta(days=3), "NOTE", name="Week: old")
+        assert _brief(events=[last_week])["week_notes"] == {}

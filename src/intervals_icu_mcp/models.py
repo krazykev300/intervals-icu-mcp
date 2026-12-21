@@ -467,6 +467,8 @@ class Event(BaseModel):
     external_id: str | None = Field(None, alias="external_id")
     created_by_id: str | None = Field(None, alias="created_by_id")
     plan_applied: str | None = Field(None, alias="plan_applied")
+    # Failed pushes to a device service: [{service, message, date}].
+    push_errors: list[dict[str, Any]] | None = None
     # Parsed structured-workout doc. Always present for WORKOUT events, but its
     # `steps` list is empty when the description did not parse (prose / non-native
     # format). Used to echo a parse signal back to the caller.
