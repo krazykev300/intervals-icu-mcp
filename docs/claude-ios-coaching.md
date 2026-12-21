@@ -5,8 +5,8 @@ The **coaching skill lives on the MCP**, not in a kickoff you paste:
 - FastMCP **server instructions** (every session that has this connector on)
 - Resource `intervals-icu://coaching-playbook`
 - Prompt `coach_with_goals` (same text; invoke if the client lists prompts)
-- Named routine prompts: `morning_check`, `review_my_week`, `plan_next_week`,
-  `race_week`, `after_the_race`, `im_sick`, `i_have_45_minutes`
+- Named routine prompts: `get_started`, `morning_check`, `review_my_week`,
+  `plan_next_week`, `race_week`, `after_the_race`, `im_sick`, `i_have_45_minutes`
 - Optional Claude Skill in `skills/intervals-coach/`, which triggers on any
   training talk and has Claude read your state first
   ([install](user-setup.md#install-the-coach-skill-optional))

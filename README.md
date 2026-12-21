@@ -15,7 +15,7 @@ A Model Context Protocol (MCP) server for Intervals.icu integration. Access your
 
 ## Overview
 
-This fork defaults to `INTERVALS_ICU_TOOL_PROFILE=coaching` (36 tools: calendar, fitness, athlete-state, ATP read, curves, wellness, activities, streams/histograms, workout library) plus 6 MCP Resources and 9 MCP Prompts (the named coaching routines; `full` adds the upstream analysis prompts). Set `INTERVALS_ICU_TOOL_PROFILE=full` for the complete catalog (up to 66 tools). See [Available Tools](#available-tools) and [docs/tools.md](docs/tools.md).
+This fork defaults to `INTERVALS_ICU_TOOL_PROFILE=coaching` (36 tools: calendar, fitness, athlete-state, ATP read, curves, wellness, activities, streams/histograms, workout library) plus 6 MCP Resources and 10 MCP Prompts (the named coaching routines; `full` adds the upstream analysis prompts). Set `INTERVALS_ICU_TOOL_PROFILE=full` for the complete catalog (up to 66 tools). See [Available Tools](#available-tools) and [docs/tools.md](docs/tools.md).
 
 ## Quick Start
 

@@ -87,3 +87,16 @@ class TestCoachingPlaybook:
             "coach_brief.sync_errors",
         ):
             assert needle in COACHING_PLAYBOOK
+
+    def test_playbook_get_started_routine(self):
+        for needle in (
+            "**Get started**",
+            "coach_brief.onboarding",
+            "`onboarding.consent`",
+            "`onboarding.audit`",
+            "`onboarding.questions` in order, one per turn",
+            "not a medical service",
+            "under 18, pregnant",
+            "That ends onboarding.",
+        ):
+            assert needle in COACHING_PLAYBOOK, needle
