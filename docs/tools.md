@@ -1,6 +1,6 @@
 # Tool, Resource, and Prompt Reference
 
-Complete inventory of everything the Intervals.icu MCP server exposes: up to 66 tools across 11 categories, 6 MCP Resources, and 9 MCP Prompts in the coaching profile (17 in `full`).
+Complete inventory of everything the Intervals.icu MCP server exposes: up to 66 tools across 11 categories, 6 MCP Resources, and 10 MCP Prompts in the coaching profile (18 in `full`).
 
 ## Delete Safety Mode
 
@@ -236,10 +236,10 @@ Resources provide ongoing context to the LLM without requiring explicit tool cal
 ## MCP Prompts
 
 Prompts are entry points a client can list (prompt suggestions in Claude). The
-`coaching` profile registers the nine an athlete uses; `full` adds upstream's
+`coaching` profile registers the ten an athlete uses; `full` adds upstream's
 analysis prompts. The gate is `COACHING_PROMPTS` in `tool_profile.py`.
 
-### Coaching profile (9)
+### Coaching profile (10)
 
 Each named routine tells the model to read `icu_get_athlete_state`, load the
 playbook with `icu_get_coaching_guide`, and run one routine from it. Saying
@@ -247,6 +247,7 @@ the same thing in plain language runs the same routine.
 
 | Prompt | Arguments | What it does |
 | --- | --- | --- |
+| `get_started` | — | Onboarding: consent, a data audit from Intervals, one interview question per turn, then a first week written on a yes |
 | `morning_check` | — | Today's session, why, the rest of the week, at most two flags |
 | `review_my_week` | — | Planned against done, what the week achieved, one change for next week |
 | `plan_next_week` | — | Monday-to-Sunday table inside the load target; written on a yes |
