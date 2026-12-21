@@ -53,6 +53,7 @@ make docker/run       # Run Docker container
 | Server | `server.py` | Entry point, registers tools/resources/prompts |
 | Middleware | `middleware.py` | Validates config, injects `ICUConfig` into context |
 | Client | `client.py` | Async HTTP client (Basic Auth, 30s timeout) |
+| Request budget | `request_budget.py` | Per-identity concurrency cap and the OAuth app quota counter (warns at 80%) |
 | Auth | `auth.py` | Loads credentials from `.env` |
 | Response | `response_builder.py` | Consistent JSON structure (data/analysis/metadata) |
 | Models | `models.py` | Pydantic models for API responses |

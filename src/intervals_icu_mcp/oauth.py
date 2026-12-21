@@ -26,6 +26,7 @@ from fastmcp.server.auth.oauth_proxy import OAuthProxy
 
 from .auth import ICUConfig
 from .identity import lookup_identity
+from .request_budget import app_quota
 
 AUTHORIZE_URL = "https://intervals.icu/oauth/authorize"
 TOKEN_URL = "https://intervals.icu/api/oauth/token"
@@ -144,6 +145,8 @@ class IntervalsTokenVerifier(TokenVerifier):
         return result
 
     async def _fetch(self, token: str) -> AccessToken | None:
+        # The check is an OAuth request too, so it counts against the app quota.
+        app_quota.record()
         try:
             async with httpx.AsyncClient(timeout=self._timeout) as client:
                 response = await client.get(
